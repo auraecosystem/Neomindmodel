@@ -1,3 +1,4 @@
+> @codex ^D execute
 # NeoMindmodel — deep technical assessment
 
 The current evidence is insufficient to claim that auraecosystem/Neomindmodel contains a working model implementation.

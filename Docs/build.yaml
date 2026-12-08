@@ -1,52 +1,21 @@
-# build.yaml - Generic build manifest for the Brain repo
-build_commands:
-  - python -m venv .venv
-  - . .venv/bin/activate
-  - python -m pip install --upgrade pip setuptools wheel
-  - if [ -f "./requirements.txt" ]; then pip install -r ./requirements.txt; fi
-  - |
-    # Optional: install common ML libs; adjust or remove if using GPU/Jetson wheels
-    pip install --no-deps torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cpu || true
-  - pip install -e . || true
-  - mkdir -p logs
-environment_variables:
-  PYTHONUNBUFFERED: '1'
-  BRAIN_ENV: development
-  # Add runtime env variables here, for example:
-  # ROS_DOMAIN_ID: '0'
-  # NEUROBOT_CONFIG: './config/neurobot.yaml'
-external_package_dirs:
-  - ./libs
-  - ./third_party
-model_metadata:
-  description: "Neurobot Brain project"
+# Local NeoMind build metadata.
+project:
+  name: NeoMind
   version: "0.1.0"
-  authors:
-    - "Web4application"
-model_name: BRAIN
-python_version: "3.11"
-requirements:
-  - -r ./requirements.txt
-  - numpy
-  - opencv-python-headless
-  - scikit-learn
-  - pyyaml
-  - nengo
-  - torch
-  - torchvision
-  - torchaudio
-requirements_file: ./requirements.txt
-resources:
-  accelerator: null
-  cpu: '2'
-  memory: 4Gi
-  use_gpu: false
-secrets: {}
-system_packages:
-  - build-essential
-  - cmake
-  - libssl-dev
-  - libffi-dev
-  - python3-dev
-  - ffmpeg
-  - libglib2.0-0
+  python_version: "3.11"
+  requirements_file: "./requirements.txt"
+environment_variables:
+  PYTHONUNBUFFERED: "1"
+  NEOMIND_DATA_DIR: "./data"
+build_commands:
+  - "python3.11 -m venv .venv"
+  - ". .venv/bin/activate"
+  - "python -m pip install --upgrade pip"
+  - "python -m pip install -r requirements.txt"
+validation_commands:
+  - "python -m compileall -q NeomindAI.py computation.py ai sensors"
+notes:
+  - "Install only dependencies already declared in requirements.txt."
+  - "No editable installation is configured because root package metadata is absent."
+  - "Do not run hardware-facing scripts as generic build or test steps."
+  - "This manifest does not establish that training, attention, ROS 2, or hardware runtime works."

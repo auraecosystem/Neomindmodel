@@ -1,3 +1,11 @@
+ros2 run navmap_examples 01_flat_plane
+ros2 run navmap_examples 02_two_floors
+ros2 run navmap_examples 03_slope_surface
+ros2 run navmap_examples 04_layers
+ros2 run navmap_examples 05_neighbors_and_centroids
+ros2 run navmap_examples 06_area_marking
+ros2 run navmap_examples 07_raycast
+ros2 run navmap_examples 08_copy_and_assign
 curl -sS --fail-with-body -X POST https://aicommander.dev/api/v1/jobs \
   -H "Authorization: Bearer $AIC_API_KEY" -H 'Content-Type: application/json' \
   -d '{"code":"build-box","command":"/home/ci/run-long-job.sh","name":"gha-long-job",

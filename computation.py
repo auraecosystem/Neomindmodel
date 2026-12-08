@@ -1,106 +1,154 @@
+"""NeoMind rotary, causal, grouped-query attention primitives."""
 import math
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
-# ---------------------------------------
-# Rotary Positional Embeddings (RoPE) with scaling
-# ---------------------------------------
-def apply_rope(q, k, seq_len, rope_theta=10000.0, rope_scaling=None):
-    """
-    Apply RoPE to queries and keys. Supports long-context scaling.
-    q, k: (B, H, T, D)
-    rope_scaling: dict with type='longrope', short_factor, long_factor
-    """
-    B, H, T, D = q.shape
-    dim = D * 2  # RoPE typically splits heads in 2
-    theta = torch.arange(0, dim, 2, device=q.device, dtype=q.dtype) / dim
-    theta = 1.0 / (rope_theta ** theta)
-    pos = torch.arange(T, device=q.device, dtype=q.dtype)
 
-    freqs = torch.einsum('i,j->ij', pos, theta)  # (T, D/2)
+def apply_rope(q, k, seq_len=None, rope_theta=10000.0, rope_scaling=None, position_offset=0):
+    """Apply RoPE to (B,H,T,D) tensors, supporting cached position offsets."""
+    if q.ndim != 4 or k.ndim != 4:
+        raise ValueError("q and k must be rank-four tensors")
+    if q.shape[0] != k.shape[0] or q.shape[2:] != k.shape[2:]:
+        raise ValueError("q and k must match in batch, sequence, and head dimensions")
+    if q.device != k.device or q.shape[-1] % 2:
+        raise ValueError("q and k must share a device and use an even head dimension")
+    if rope_theta <= 0 or position_offset < 0:
+        raise ValueError("rope_theta must be positive and position_offset non-negative")
+    _, _, tokens, dim = q.shape
+    if seq_len is not None and int(seq_len) != tokens:
+        raise ValueError("seq_len must equal the sequence dimension")
 
+    idx = torch.arange(0, dim, 2, device=q.device, dtype=torch.float32)
+    inv_freq = 1.0 / (float(rope_theta) ** (idx / dim))
     if rope_scaling is not None:
-        short_factor = torch.tensor(rope_scaling['short_factor'], device=q.device, dtype=q.dtype)
-        long_factor = torch.tensor(rope_scaling['long_factor'], device=q.device, dtype=q.dtype)
-        # linear interpolation scaling for simplicity
-        freqs = freqs * short_factor + freqs * long_factor
+        if "factor" in rope_scaling:
+            factor = torch.as_tensor(rope_scaling["factor"], device=q.device, dtype=torch.float32)
+        elif "short_factor" in rope_scaling and "long_factor" in rope_scaling:
+            threshold = int(rope_scaling.get("original_max_position_embeddings", tokens))
+            factors = rope_scaling["long_factor"] if position_offset + tokens > threshold else rope_scaling["short_factor"]
+            factor = torch.as_tensor(factors, device=q.device, dtype=torch.float32)
+        else:
+            raise ValueError("rope_scaling requires factor or short_factor/long_factor")
+        if torch.any(factor <= 0):
+            raise ValueError("RoPE scaling factors must be positive")
+        if factor.ndim == 0:
+            inv_freq = inv_freq / factor
+        elif factor.numel() == dim // 2:
+            inv_freq = inv_freq / factor.reshape(-1)
+        else:
+            raise ValueError("RoPE scaling factor must be scalar or have dim // 2 elements")
 
-    cos = freqs.cos()[None, None, :, :]
-    sin = freqs.sin()[None, None, :, :]
-    
-    # split last dim
-    q1, q2 = q[..., ::2], q[..., 1::2]
-    k1, k2 = k[..., ::2], k[..., 1::2]
-    q = torch.stack([q1 * cos - q2 * sin, q1 * sin + q2 * cos], dim=-1).flatten(-2)
-    k = torch.stack([k1 * cos - k2 * sin, k1 * sin + k2 * cos], dim=-1).flatten(-2)
-    return q, k
+    positions = torch.arange(position_offset, position_offset + tokens, device=q.device, dtype=torch.float32)
+    angles = torch.outer(positions, inv_freq)
+    cos = angles.cos().to(q.dtype)[None, None, :, :]
+    sin = angles.sin().to(q.dtype)[None, None, :, :]
 
-# ---------------------------------------
-# Sliding window attention for long sequences
-# ---------------------------------------
-def sliding_window_attention(q, k, v, window_size):
-    """
-    Computes local attention with a sliding window.
-    q, k, v: (B, H, T, D)
-    window_size: int
-    """
-    B, H, T, D = q.shape
-    context = torch.zeros_like(q)
-    
-    for i in range(T):
-        start = max(0, i - window_size // 2)
-        end = min(T, i + window_size // 2 + 1)
-        attn_scores = torch.matmul(q[:, :, i:i+1, :], k[:, :, start:end, :].transpose(-2, -1)) / math.sqrt(D)
-        attn_probs = F.softmax(attn_scores, dim=-1)
-        context[:, :, i:i+1, :] = torch.matmul(attn_probs, v[:, :, start:end, :])
-    return context
+    def rotate(t):
+        even, odd = t[..., 0::2], t[..., 1::2]
+        return torch.stack((even * cos - odd * sin, even * sin + odd * cos), dim=-1).flatten(-2)
 
-# ---------------------------------------
-# NeoMind Attention with RoPE + Sliding Window
-# ---------------------------------------
+    return rotate(q), rotate(k)
+
+
+def _expand_kv_heads(q, k, v):
+    if k.shape[1] != v.shape[1] or q.shape[1] % k.shape[1]:
+        raise ValueError("query heads must be divisible by matching key/value heads")
+    if q.shape[1] != k.shape[1]:
+        repeats = q.shape[1] // k.shape[1]
+        k = k.repeat_interleave(repeats, dim=1)
+        v = v.repeat_interleave(repeats, dim=1)
+    return k, v
+
+
+def _causal_allowed(q, key_length, past_length, window_size, mask):
+    query_len = q.shape[2]
+    q_pos = past_length + torch.arange(query_len, device=q.device)
+    k_pos = torch.arange(key_length, device=q.device)
+    allowed = k_pos[None, :] <= q_pos[:, None]
+    if window_size is not None:
+        if window_size <= 0:
+            raise ValueError("window_size must be positive")
+        allowed &= k_pos[None, :] > q_pos[:, None] - window_size
+    allowed = allowed[None, None, :, :]
+    if mask is not None:
+        if mask.ndim == 2:
+            mask = mask[:, None, None, :]
+        elif mask.ndim == 3:
+            mask = mask[:, None, :, :]
+        allowed = allowed & (mask if mask.dtype == torch.bool else mask != 0)
+    return allowed
+
+
+def sliding_window_attention(q, k, v, window_size, past_length=0, mask=None, dropout_p=0.0, training=False):
+    """Causal local attention; past_length is the number of cached positions."""
+    if q.ndim != 4 or k.ndim != 4 or v.ndim != 4 or k.shape != v.shape:
+        raise ValueError("q, k, and v must be compatible rank-four tensors")
+    if q.shape[0] != k.shape[0] or q.shape[-1] != k.shape[-1]:
+        raise ValueError("query, key, and value shapes are incompatible")
+    k, v = _expand_kv_heads(q, k, v)
+    allowed = _causal_allowed(q, k.shape[2], past_length, window_size, mask)
+    scores = torch.matmul(q, k.transpose(-2, -1)) / math.sqrt(q.shape[-1])
+    scores = scores.masked_fill(~allowed, torch.finfo(scores.dtype).min)
+    probs = F.dropout(F.softmax(scores, dim=-1), p=dropout_p, training=training)
+    return torch.matmul(probs, v)
+
+
 class NeoMindAttention(nn.Module):
+    """Causal MHA/GQA with rotary positions and optional sliding-window restriction."""
     def __init__(self, config):
         super().__init__()
-        self.num_heads = config.num_attention_heads
-        self.num_kv_heads = config.num_key_value_heads
-        self.head_dim = config.hidden_size // self.num_heads
+        self.num_heads = int(config.num_attention_heads)
+        self.num_kv_heads = int(getattr(config, "num_key_value_heads", self.num_heads))
+        hidden = int(config.hidden_size)
+        if self.num_heads <= 0 or self.num_kv_heads <= 0 or hidden % self.num_heads:
+            raise ValueError("invalid hidden size or attention head count")
+        if self.num_heads % self.num_kv_heads:
+            raise ValueError("query heads must be divisible by key/value heads")
+        self.head_dim = hidden // self.num_heads
+        if self.head_dim % 2:
+            raise ValueError("RoPE requires an even head dimension")
         self.scale = self.head_dim ** -0.5
-        self.window_size = config.sliding_window
-
-        self.q_proj = nn.Linear(config.hidden_size, config.hidden_size)
-        self.k_proj = nn.Linear(config.hidden_size, self.num_kv_heads * self.head_dim)
-        self.v_proj = nn.Linear(config.hidden_size, self.num_kv_heads * self.head_dim)
-        self.out_proj = nn.Linear(config.hidden_size, config.hidden_size)
-
-        self.attn_dropout = nn.Dropout(config.attention_dropout)
-        self.resid_dropout = nn.Dropout(config.resid_pdrop)
-        self.rope_theta = config.rope_theta
-        self.rope_scaling = config.rope_scaling
+        self.window_size = getattr(config, "sliding_window", None)
+        self.q_proj = nn.Linear(hidden, hidden)
+        self.k_proj = nn.Linear(hidden, self.num_kv_heads * self.head_dim)
+        self.v_proj = nn.Linear(hidden, self.num_kv_heads * self.head_dim)
+        self.out_proj = nn.Linear(hidden, hidden)
+        self.attn_dropout = nn.Dropout(float(getattr(config, "attention_dropout", 0.0)))
+        self.resid_dropout = nn.Dropout(float(getattr(config, "resid_pdrop", 0.0)))
+        self.rope_theta = float(getattr(config, "rope_theta", 10000.0))
+        self.rope_scaling = getattr(config, "rope_scaling", None)
 
     def forward(self, x, mask=None, past_kv=None):
-        B, T, C = x.shape
-        q = self.q_proj(x).view(B, T, self.num_heads, self.head_dim).transpose(1,2)
-        k = self.k_proj(x).view(B, T, self.num_kv_heads, self.head_dim).transpose(1,2)
-        v = self.v_proj(x).view(B, T, self.num_kv_heads, self.head_dim).transpose(1,2)
-
-        # Apply RoPE
-        q, k = apply_rope(q, k, seq_len=T, rope_theta=self.rope_theta, rope_scaling=self.rope_scaling)
-
+        if x.ndim != 3:
+            raise ValueError("x must have shape (batch, sequence, hidden_size)")
+        batch, tokens, channels = x.shape
+        past_length = 0
         if past_kv is not None:
-            k = torch.cat([past_kv[0], k], dim=2)
-            v = torch.cat([past_kv[1], v], dim=2)
+            if not isinstance(past_kv, (tuple, list)) or len(past_kv) != 2:
+                raise ValueError("past_kv must be a key/value pair")
+            past_k, past_v = past_kv
+            if past_k.ndim != 4 or past_v.shape != past_k.shape:
+                raise ValueError("cached key/value tensors have invalid shapes")
+            if (past_k.shape[0], past_k.shape[1], past_k.shape[3]) != (batch, self.num_kv_heads, self.head_dim):
+                raise ValueError("cached key/value tensors do not match this layer")
+            if past_k.device != x.device or past_v.device != x.device:
+                raise ValueError("cached key/value tensors must be on the input device")
+            past_length = past_k.shape[2]
 
-        # Sliding window or full attention
-        if self.window_size is not None:
-            context = sliding_window_attention(q, k, v, self.window_size)
-        else:
-            attn_scores = torch.matmul(q, k.transpose(-2, -1)) * self.scale
-            if mask is not None:
-                attn_scores = attn_scores.masked_fill(mask == 0, float("-inf"))
-            attn_probs = F.softmax(attn_scores, dim=-1)
-            attn_probs = self.attn_dropout(attn_probs)
-            context = torch.matmul(attn_probs, v)
+        q = self.q_proj(x).view(batch, tokens, self.num_heads, self.head_dim).transpose(1, 2)
+        k = self.k_proj(x).view(batch, tokens, self.num_kv_heads, self.head_dim).transpose(1, 2)
+        v = self.v_proj(x).view(batch, tokens, self.num_kv_heads, self.head_dim).transpose(1, 2)
+        q, k = apply_rope(q, k, seq_len=tokens, rope_theta=self.rope_theta,
+                          rope_scaling=self.rope_scaling, position_offset=past_length)
+        if past_kv is not None:
+            k, v = torch.cat((past_k, k), dim=2), torch.cat((past_v, v), dim=2)
 
-        out = self.resid_dropout(self.out_proj(context.transpose(1,2).contiguous().view(B, T, C)))
-        return out, (k, v)
+        expanded_k, expanded_v = _expand_kv_heads(q, k, v)
+        allowed = _causal_allowed(q, expanded_k.shape[2], past_length, self.window_size, mask)
+        scores = torch.matmul(q, expanded_k.transpose(-2, -1)) * self.scale
+        scores = scores.masked_fill(~allowed, torch.finfo(scores.dtype).min)
+        probs = self.attn_dropout(F.softmax(scores, dim=-1))
+        context = torch.matmul(probs, expanded_v)
+        output = context.transpose(1, 2).contiguous().view(batch, tokens, channels)
+        return self.resid_dropout(self.out_proj(output)), (k, v)

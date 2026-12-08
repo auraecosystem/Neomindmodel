@@ -96,7 +96,170 @@ C. Automatic external repository synchronization
 NeomindAI.py contains a dynamic repository list and calls git clone and git pull through os.system().
 
 More importantly, clone_repos_dynamic() executes when the module is imported, not only when its training entrypoint runs.
+NeoMind Inference Engine v0.5
 
+Inference specification completedImplementation pending
+
+The training engine is specified. The next milestone is the inference engine responsible for turning model predictions into generated text.
+
+1. Inference pipeline
+
+1
+
+User prompt
+
+Input text
+
+2
+
+Tokenizer
+
+Convert text to token IDs
+
+3
+
+Context manager
+
+Validate context length and special tokens
+
+4
+
+NeoMind Transformer
+
+Compute next-token logits
+
+5
+
+Sampling engine
+
+Select the next token
+
+6
+
+KV cache
+
+Reuse previous attention keys and values
+
+7
+
+Decoder
+
+Convert generated tokens into text
+
+2. Sampling strategies
+
+Strategy	Behavior
+Greedy	Select highest-probability token
+Temperature	Control distribution sharpness
+Top-k	Sample from the k most likely tokens
+Top-p	Sample from the smallest cumulative probability set
+Repetition penalty	Reduce excessive token repetition
+
+Recommended initial defaults:
+
+generation:
+  max_new_tokens: 128
+  temperature: 0.8
+  top_k: 50
+  top_p: 0.95
+  repetition_penalty: 1.0
+  do_sample: true
+  stop_on_eos: true
+
+These are proposed defaults, not benchmark-derived optimal settings.
+
+3. KV cache
+
+Without caching, the model repeatedly computes previous-token attention projections.
+
+With caching, each layer retains its previous keys and values.
+
+For each decoder layer:
+
+K_{cache}=K_1,K_2,\\ldots,K_tV_{cache}=V_1,V_2,\\ldots,V_t
+
+New tokens append to the cache. Cache positions must remain synchronized with the actual sequence positions used by RoPE.
+
+4. Context management
+
+Maximum context: 1,024 tokens.
+
+Required behavior:
+
+* Reject invalid token IDs.
+* Enforce context limits.
+* Define explicit truncation policy.
+* Preserve BOS and relevant control tokens.
+* Stop generation at EOS.
+* Prevent generation beyond the configured token limit.
+* Support multiple independent generation sessions.
+
+The initial implementation should reject overlength prompts unless the caller explicitly selects a truncation policy.
+
+5. Canonical API
+
+class NeoMindInference:
+    def __init__(self, model, tokenizer, config):
+        ...
+    def generate(
+        self,
+        prompt,
+        max_new_tokens=128,
+        temperature=0.8,
+        top_k=50,
+        top_p=0.95,
+    ):
+        ...
+    def reset_cache(self):
+        ...
+    def validate_context(self, input_ids):
+        ...
+
+6. Inference acceptance tests
+
+* Greedy decoding is deterministic.
+* Temperature is validated.
+* Top-k and top-p behave correctly.
+* EOS terminates generation.
+* Context overflow is handled.
+* KV-cache output agrees with uncached output within numerical tolerance.
+* Independent sessions do not share cache state.
+* Checkpoint and tokenizer compatibility is enforced.
+* Generated token IDs decode correctly.
+
+7. Current NeoMind roadmap
+
+Architecture v0.1
+
+Specified
+
+Tokenizer v0.2
+
+Specified
+
+Transformer v0.3
+
+Specified
+
+Training v0.4
+
+Specified
+
+Inference v0.5
+
+Specified
+
+Implementation and integration
+
+Pending
+
+Evaluation and benchmarking
+
+Pending
+
+Next milestone: NeoMind Evaluation Framework v0.6 — model correctness, tokenizer quality, training convergence, generation quality, reproducibility and performance measurements.
+
+Repository status: No files changed. No commits, external dependencies, third-party integrations, downloads or publishing. All work remains within the agreed read-only boundary.
 This creates a serious architectural problem:
 
 * Importing the model can trigger external repository operations.

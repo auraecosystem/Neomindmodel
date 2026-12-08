@@ -3,6 +3,7 @@
 
 
 Neomind Board v1
+```arduino
 +——————————+
 | USB PORT                     |
 | Microcontroller ATmega328P   |
@@ -11,7 +12,7 @@ Neomind Board v1
 | Power Pins GND,5V,3.3V,VIN   |
 | Reset Button                 |
 +——————————+
-
+```
 
 
 </details>

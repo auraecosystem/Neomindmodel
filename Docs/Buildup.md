@@ -397,3 +397,235 @@ Single highest-priority next step: define the canonical NeoMind causal-model spe
 Execution boundary: I inspected source files through read-only repository access. I did not run scripts, access hardware, install packages, synchronize repositories, modify files, commit changes, or publish anything.
 
 The next phase should be a design and compatibility specification, not an automatic rebuild.
+
+NeoMindmodel — Canonical Architecture Specification v0.1
+
+Design executedImplementation pendingRead-only
+
+Objective: Establish NeoMind as a self-contained language-model architecture within the LMLM ecosystem, independent of external model providers and unnecessary infrastructure.
+
+No repository files have been modified. This is the proposed canonical specification.
+
+1. Architectural identity
+
+NeoMind should have one canonical model implementation, with separate experimental and runtime subsystems.
+
+NeoMind Core
+
+Language-model architecture and computation
+
+Tokenizer
+
+Vocabulary and token IDs
+
+Model
+
+Causal Transformer
+
+Training
+
+Optimization and checkpoints
+
+Inference
+
+Decoding and generation
+
+NeoMind Runtime
+
+Execution and serving
+
+Embodied Intelligence
+
+Robotics and sensor experiments
+
+LMLM Nexus
+
+Orchestration, model discovery and governed agent coordination
+
+The language model must be usable without initializing robotics hardware, MQTT, cameras, serial ports, or repository synchronization.
+
+2. Canonical language-model pipeline
+
+01
+
+Input text
+
+Raw text or structured conversation
+
+02
+
+NeoMind Tokenizer
+
+Stable vocabulary and token IDs
+
+03
+
+Embedding layer
+
+Token and positional representations
+
+04
+
+Causal Transformer
+
+Masked self-attention and feed-forward blocks
+
+05
+
+Language-model head
+
+Vocabulary logits
+
+06
+
+Autoregressive decoder
+
+Next-token selection and text generation
+
+Model definition
+
+The first canonical implementation should use a decoder-only Transformer.
+
+For a token sequence :
+
+P(x_1,\ldots,x_T)
+
+\prod_{t=1}^{T}P(x_t\mid x_{<t})
+
+Training objective:
+
+\mathcal{L}
+
+-\sum_{t=1}^{T}
+\log P_\theta(x_t\mid x_{<t})
+
+Required properties:
+
+* Causal attention mask.
+* Token embedding.
+* Positional encoding or RoPE.
+* Transformer decoder blocks.
+* Normalization and residual connections.
+* Vocabulary projection / LM head.
+* Cross-entropy next-token training.
+
+The existing Transformer encoder experiment in paper/lmlm/init.py is research material, not a substitute for this architecture.
+
+3. Tokenizer contract
+
+The tokenizer is a foundational component, not a temporary preprocessing utility.
+
+Property	Requirement
+Vocabulary	Explicit and versioned
+Token IDs	Deterministic
+Unknown input	Defined handling
+Special tokens	PAD, UNK, BOS, EOS
+Encoding	Text → token IDs
+Decoding	Token IDs → text
+Persistence	Save and reload
+Compatibility	Model and tokenizer versions must match
+
+A checkpoint must never silently load with an incompatible vocabulary.
+
+4. Model configuration contract
+
+Proposed initial configuration:
+
+model:
+  name: NeoMind
+  architecture: causal_transformer
+  version: 0.1.0
+  vocab_size: REQUIRED
+  hidden_size: REQUIRED
+  num_layers: REQUIRED
+  num_attention_heads: REQUIRED
+  intermediate_size: REQUIRED
+  max_sequence_length: REQUIRED
+  position_encoding: rope
+  attention_type: causal
+  normalization: rmsnorm
+training:
+  objective: next_token_prediction
+  loss: cross_entropy
+inference:
+  autoregressive: true
+  kv_cache: true
+
+REQUIRED fields must be resolved before model construction. These values are architectural decisions, not verified existing repository settings.
+
+5. Checkpoint contract
+
+Every saved model should contain:
+
+Component	Purpose
+model_state	Model parameters
+model_config	Architecture configuration
+tokenizer	Vocabulary and tokenizer metadata
+training_state	Optimizer and scheduler state
+metadata	Version, step, timestamp
+integrity	Checkpoint verification information
+
+Checkpoint loading must validate architecture compatibility, vocabulary size, tensor shapes, and model version.
+
+6. Repository disposition
+
+These are proposed organizational decisions, not changes already made.
+
+Existing component	Decision
+NeomindAI.py	Preserve as hybrid research
+neomind.py	Compare and identify duplicate functionality
+paper/lmlm/init.py	Preserve Transformer experiment; isolate robotics
+EDQ_main.py	Keep EDQ research separate
+models/loader.py	Resolve missing model implementation
+loader.py	Remove import-time execution in a future authorized refactor
+DB/Model.yaml	Treat as model metadata, not canonical architecture
+App.py and Utils/	Keep incremental classifier separate
+
+7. Acceptance criteria
+
+NeoMind Core cannot be considered operational until it passes these tests:
+
+* Model constructs from a local configuration.
+* Tokenizer produces deterministic token IDs.
+* Causal attention prevents future-token leakage.
+* Forward pass produces [batch, sequence, vocabulary] logits.
+* Loss decreases on a small controlled training dataset.
+* Checkpoint saves and reloads correctly.
+* Reloaded model produces equivalent outputs.
+* Text generation works autoregressively.
+* No external network or repository access is required.
+* Importing the core does not initialize hardware or background services.
+
+8. Execution status
+
+Current status
+
+Architecture specification
+
+Defined
+
+Tokenizer contract
+
+Defined
+
+Checkpoint contract
+
+Defined
+
+Model hyperparameters
+
+Unresolved
+
+Implementation
+
+Not started
+
+Testing and benchmarks
+
+Not started
+
+Highest-priority next step: Resolve the model dimensions, vocabulary strategy, sequence length, and tokenizer design. These determine the compatibility contract for every subsequent component.
+
+Boundary maintained: No repository edits, commits, publishing, third-party dependencies, external model downloads, or website updates have been performed or authorized.
+
+This establishes the architectural direction for NeoMind as an independent model family within LMLM.

@@ -173,10 +173,10 @@ Run from the NeoMind project directory:
 
 python NeomindAI.py
 
-Use a custom local dataset directory:
-
-NEOMIND_DATA_DIR=/path/to/local/data python NeomindAI.py
-
+[Use a custom local dataset directory:](NEOMIND_DATA_DIR=/path/to/local/data)
+```bash
+python NeomindAI.py
+```
 7. Current Engineering Status
 
 * [x]	Remove automatic remote repository cloning.

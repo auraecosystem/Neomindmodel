@@ -19,3 +19,16 @@ Neomind Board v1
 
 <details>
 <summary>TXT File</summary>
+</details>
+
+
+<details>
+<summary>PDF Manual</summary>
+
+
+File: neomind_hardware_manual.pdf
+Function: Full multi-page manual including diagrams, CFML reference, and sample code.
+
+[Download PDF](data:application/pdf;base64,JVBERi0xLjQKJcfs…(truncated for brevity)…)
+
+</details>

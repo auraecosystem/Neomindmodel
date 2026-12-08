@@ -36,6 +36,46 @@ The repository currently lists NumPy, OpenCV, scikit-learn, PyYAML, Nengo, pySer
 
 No version pins are introduced in this audit-only change. A lock or constraints file must be generated against a selected Python version, ROS distribution, and hardware target rather than guessing a cross-platform set.
 
+## Multi-target deployment plan (all three profiles)
+
+The project will support three separately built and tested deployment profiles. They share application interfaces and safety contracts, but they must not share one indiscriminate Python lockfile or assume identical GPU/ROS binaries.
+
+| Profile | Baseline | Role | Integration boundary |
+|---|---|---|---|
+| **A — Ubuntu workstation/server** | Ubuntu 22.04, x86_64, ROS 2 Humble, Python 3.10 system interpreter | Primary development, simulation, ROS integration, CPU inference; optional NVIDIA GPU only through a matching CUDA/PyTorch stack | Use ROS apt packages and ament/colcon. Keep ROS Python dependencies in the ROS environment. |
+| **B — NVIDIA Jetson** | JetPack 6.x on a supported Jetson Orin device, Ubuntu 22.04, ROS 2 Humble; exact JetPack/L4T and CUDA versions pinned per device | Edge inference, camera/sensor processing, robot deployment | Use NVIDIA's Jetson-compatible CUDA/TensorRT/PyTorch wheels and L4T container base. Never install generic x86 or generic CUDA PyTorch wheels. Validate memory and thermal/power limits on the actual board. |
+| **C — Generic Linux CPU** | x86_64 Linux CPU container/host; Ubuntu 22.04 is the reproducible reference image; no CUDA dependency | Portable core, unit tests, data processing, simulation, CPU-only inference | Install core Python dependencies only. ROS 2 is an optional separate layer; if ROS 2 Humble is enabled, use the Ubuntu 22.04 ROS environment rather than pip-simulating ROS packages. |
+
+### Compatibility notes
+
+- ROS 2 Humble's Tier 1 Ubuntu target is Jammy 22.04 on both amd64 and arm64. This supports Profile A and the Ubuntu base of Profile B, but does not by itself certify every Jetson board/JetPack combination.
+- NVIDIA's Isaac ROS platform guidance for its documented release supports ROS 2 Humble on Jetson Orin with specified JetPack 6.x releases. That is a hardware-specific validation target, not a blanket guarantee for all Jetson devices.
+- ROS 2 Jazzy's Tier 1 Ubuntu target is Noble 24.04. It is a separate future migration profile; do not mix Jazzy packages with this Humble/Jammy baseline.
+- Profile C is deliberately CPU-only. It must not install CUDA, Jetson-specific wheels, or hardware drivers by default.
+- A release must record exact OS image digest, CPU architecture, Python version, ROS distribution, JetPack/L4T version (Profile B), and direct dependency lock hashes.
+
+### Build and test separation
+
+Create independent build/test jobs or scripts for:
+
+1. `ubuntu-humble-amd64` — package build, ROS node import tests, simulation tests, unit tests.
+2. `jetson-orin-jetpack6` — cross-build where supported, then on-device smoke tests for CUDA/TensorRT/PyTorch, camera access, ROS graph, and resource limits.
+3. `linux-cpu-core` — core package install, CPU-only inference tests, deterministic unit tests, and no-hardware import checks.
+
+The Jetson job must not claim physical validation unless it ran on the target device. CI emulation or an x86 cross-build is not a substitute for on-device acceptance.
+
+### Dependency layout to implement
+
+- `core`: NumPy, PyYAML, and only dependencies required by hardware-independent core modules.
+- `vision`: OpenCV and image-processing dependencies.
+- `ml-cpu`: CPU-compatible PyTorch stack.
+- `ml-jetson`: separately resolved NVIDIA-compatible PyTorch/TensorRT stack; do not publish generic PyPI pins for this extra.
+- `ros2-humble`: ROS Python packages supplied by the ROS distribution plus the project's ament package metadata.
+- `swarm`: Paho MQTT, enabled only when a broker is configured.
+- `snn`: Nengo only after the exact release/license has been checked and a real SNN use case is implemented.
+
+This is a deployment design. It does not claim that the three environments have already been built or tested.
+
 ## Integration blockers found
 
 1. **LiDAR is simulated:** `ros2/nodes/lidar_node.py` publishes random values and does not populate the complete scan metadata. It must not be treated as a physical sensor driver.

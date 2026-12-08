@@ -1,0 +1,38 @@
+model:
+  name: NeoMind
+  version: 0.1.0
+  architecture: causal_transformer
+
+  vocab_size: 16384
+  hidden_size: 256
+  num_layers: 6
+  num_attention_heads: 8
+  intermediate_size: 1024
+  max_sequence_length: 1024
+
+  position_encoding: rope
+  attention_type: causal
+  normalization: rmsnorm
+  tie_embeddings: true
+
+tokenizer:
+  algorithm: byte_level_bpe
+  implementation: native
+  vocab_size: 16384
+  encoding: utf8
+  special_tokens:
+    pad: 0
+    bos: 1
+    eos: 2
+    unk: 3
+
+training:
+  objective: next_token_prediction
+  loss: cross_entropy
+  optimizer: adamw
+  scheduler: cosine_with_warmup
+  gradient_clipping: true
+
+inference:
+  autoregressive: true
+  kv_cache: true

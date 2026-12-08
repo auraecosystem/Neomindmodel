@@ -6,7 +6,7 @@ Repository: `auraecosystem/Neomindmodel`
 
 This execution is limited to this repository. No third-party repositories, services, models, package integrations, external documentation, or remote synchronization were added.
 
-Work is isolated on branch `execution/local-core-hardening`, created from `main` at `17f5597dbd6a1036f65368b8e8134fc29ac923ee`. The default branch has not been changed.
+The security/documentation baseline was previously recorded on `execution/local-core-hardening`. The current attention work is isolated on `execution/attention-hardening`, created from the current `main`. The default branch has not been changed by this attention execution.
 
 ## Verified source findings
 
@@ -52,7 +52,7 @@ Actions on this branch:
 2. Removed the tracked `app/.env`.
 3. Added a root `.gitignore` covering environment files, Python caches, local datasets, model checkpoints, build outputs, and logs.
 
-**Security warning:** the files remain on `main` until this branch is reviewed and merged. Git history may also retain prior contents. Rotate any credentials that were real or reused; branch deletion is not credential rotation and does not erase historical objects. The file contents are intentionally not reproduced here.
+**Security status (rechecked):** neither `.env` nor `app/.env` is present at those paths on the current `main` branch. This verifies the current tree only; historical Git objects may still retain prior contents. Rotate any credentials that were real or reused. The file contents are intentionally not reproduced here.
 
 ## Local-only policy check
 

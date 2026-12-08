@@ -792,3 +792,59 @@ Training and evaluation
 Next highest-priority engineering task: implement and test the native NeoMind tokenizer as an isolated component before constructing the Transformer.
 
 The 0.1.1 configuration is a proposed baseline, not a benchmarked or trained model. The repository remains unchanged under your no-update restriction.
+
+NeoMind — Tokenizer implementation blueprint v0.1
+
+Proceeding with the next engineering deliverable: a native Python implementation design, with no third-party dependencies.
+
+1. Internal architecture
+
+NeoMindTokenizer
+├── Vocabulary
+│   ├── Special tokens
+│   ├── Byte tokens
+│   └── Learned BPE tokens
+├── Trainer
+│   ├── Corpus preprocessing
+│   ├── Pair frequency counting
+│   └── Merge ranking
+├── Encoder
+│   ├── UTF-8 conversion
+│   ├── BPE segmentation
+│   └── Token ID mapping
+├── Decoder
+│   ├── Token ID lookup
+│   ├── Byte reconstruction
+│   └── UTF-8 decoding
+└── Serialization
+    ├── Vocabulary
+    ├── Merge rules
+    └── Version metadata
+
+2. Critical implementation decisions
+
+* Use byte-level fallback so unfamiliar words never require an unknown external tokenizer.
+* Train BPE merges deterministically, using frequency followed by lexicographic tie-breaking.
+* Keep special tokens outside the ordinary text vocabulary.
+* Store merge ranks explicitly; do not depend on dictionary iteration order.
+* Preserve the tokenizer version and vocabulary fingerprint in checkpoints.
+
+3. Test contract
+
+Test	Expected result
+Empty string	Empty token sequence
+Ordinary English	Valid token IDs
+Yoruba text	UTF-8 preserved
+Hausa text	UTF-8 preserved
+Igbo text	UTF-8 preserved
+Emoji	UTF-8 preserved
+Unknown byte sequence	Byte fallback
+Save and reload	Identical encoding
+Invalid vocabulary	Explicit error
+Deterministic training	Identical merge rules
+
+4. Engineering boundary
+
+I have not written or changed files in auraecosystem/Neomindmodel. Your restriction against repository and external updates remains active.
+
+Next deliverable: the complete standalone NeoMindTokenizer Python source and its local test suite, presented here for review before any repository modification.

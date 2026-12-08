@@ -1,0 +1,102 @@
+# Run a long job on your own machine from GitHub Actions without paying for the wait.
+# Pattern A from https://aicommander.dev/use-cases/github-actions-long-jobs/
+#
+#   start  - POST /api/v1/jobs, records the jobId as a job output, finishes in seconds.
+#   check  - runs in the `aic-wait` environment, whose WAIT TIMER delays it (the wait is not
+#            billed), then does ONE GET /api/v1/jobs/{id}:
+#              status "exited" and exitCode 0  -> green
+#              "running", "unknown", non-zero -> red (last 50 log lines are printed)
+#            A red "still running" just means the timer was too short: re-run the check later.
+#
+# Before you use it:
+#   * Environment wait timers are available for public repos on Free/Pro/Team and for private
+#     repos only on GitHub Enterprise. Create the environment (Settings -> Environments ->
+#     `aic-wait`) and set "Wait timer" to how long the job usually takes.
+#   * Secret AIC_API_KEY: a SEPARATE AI Commander API key used only for CI, so you can revoke
+#     it on its own. Variable AIC_MACHINE: the machine alias (or AIC- code).
+#   * Only run this from trusted triggers (push to main, tags, approved environments) - never
+#     from pull requests from forks or `pull_request_target`, which could leak the key.
+#   * By default an API key stops working (403 reactivation_required) when the account owner
+#     has not opened the dashboard in the last 24 h, unless that requirement is turned off for
+#     the account in the dashboard. Unattended CI needs one or the other.
+#   * Billing: each of the two jobs still bills about one runner minute; what you save is the
+#     time the job runs on your machine.
+
+name: Long job on my own machine
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  start:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      job_id: ${{ steps.start.outputs.job_id }}
+    steps:
+      - id: start
+        env:
+          AIC_API_KEY: ${{ secrets.AIC_API_KEY }}
+          AIC_MACHINE: ${{ vars.AIC_MACHINE }}
+          # The command runs on YOUR machine via /bin/sh -c (cmd.exe on Windows).
+          JOB_COMMAND: /home/ci/run-long-job.sh
+        run: |
+          set -euo pipefail
+          # operation_id is the same on every attempt of this run (github.run_id does not change
+          # on "Re-run failed jobs"), so a re-run gets back the job already started instead of
+          # starting a duplicate. Needs agent 1.6.0+.
+          body=$(jq -n --arg code "$AIC_MACHINE" --arg cmd "$JOB_COMMAND" --arg sha "$GITHUB_SHA" \
+            --arg op "gha-$GITHUB_RUN_ID" \
+            '{code: $code, command: $cmd, name: "gha-long-job", operation_id: $op, env: {GIT_SHA: $sha}}')
+          for try in 1 2 3; do
+            http=$(curl -sS -o resp.json -w '%{http_code}' -X POST https://aicommander.dev/api/v1/jobs \
+              -H "Authorization: Bearer $AIC_API_KEY" \
+              -H 'Content-Type: application/json' \
+              -d "$body")
+            # 503 outcome_unknown: the start was sent but its answer was lost - repeat it with
+            # the SAME operation_id; it never starts the job twice.
+            if [ "$http" = 503 ] && jq -e '.reason == "outcome_unknown"' resp.json >/dev/null; then
+              sleep 10; continue
+            fi
+            break
+          done
+          [ "$http" -lt 300 ] || { echo "::error::start failed ($http)"; cat resp.json; exit 1; }
+          job_id=$(jq -er '.job.jobId' resp.json)
+          echo "Started job $job_id"
+          echo "job_id=$job_id" >> "$GITHUB_OUTPUT"
+
+  check:
+    needs: start
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: aic-wait   # the wait timer lives on this environment
+    steps:
+      - env:
+          AIC_API_KEY: ${{ secrets.AIC_API_KEY }}
+          AIC_MACHINE: ${{ vars.AIC_MACHINE }}
+          JOB_ID: ${{ needs.start.outputs.job_id }}
+        run: |
+          set -euo pipefail
+          [[ "$JOB_ID" =~ ^[0-9a-f]{16}$ ]] || { echo "::error::bad job id"; exit 1; }
+          base="https://aicommander.dev/api/v1/jobs/$JOB_ID"
+          resp=$(curl -sS --fail-with-body -G "$base" --data-urlencode "code=$AIC_MACHINE" \
+            -H "Authorization: Bearer $AIC_API_KEY")
+          status=$(jq -r '.job.status' <<<"$resp")
+          exit_code=$(jq -r '.job.exitCode' <<<"$resp")
+          echo "status=$status exitCode=$exit_code"
+          if [ "$status" = "exited" ] && [ "$exit_code" = "0" ]; then
+            exit 0
+          fi
+          case "$status" in
+            running) echo "::error::Job $JOB_ID is still running - re-run this check later." ;;
+            unknown) echo "::error::Job $JOB_ID ended with no recorded exit code (outcome unknown)." ;;
+            *)       echo "::error::Job $JOB_ID exited with code $exit_code." ;;
+          esac
+          echo "--- last 50 log lines ---"
+          curl -sS -G "$base/logs" --data-urlencode "code=$AIC_MACHINE" --data-urlencode "tail_lines=50" \
+            -H "Authorization: Bearer $AIC_API_KEY" | jq -r '.logs.chunk // empty' | base64 -d || true
+          exit 1

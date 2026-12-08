@@ -1,4 +1,9 @@
-
+curl -sS --fail-with-body -X POST https://aicommander.dev/api/v1/jobs \
+  -H "Authorization: Bearer $AIC_API_KEY" -H 'Content-Type: application/json' \
+  -d '{"code":"build-box","command":"/home/ci/run-long-job.sh","name":"gha-long-job",
+       "on_complete":{"url":"https://aic-hook.example.com/hook/k7Qx2mVb9RtLw4sYpN8eHc3JdZ6aUf1G","deadline_seconds":21600}}'
+# → {"ok":true,"job":{"jobId":"9f2c1b7ad4e05386","status":"running",…},
+#    "webhook":{"state":"armed","host":"aic-hook.example.com","deadlineAt":1760300000000}}
 nix-env --install autoconf automake libtool pkg-config
 brew install autoconf automake libtool pkg-config
 sudo port install gettext autoconf automake libtool pkgconfig
@@ -10,8 +15,6 @@ set -euo pipefail
 
 # On Windows, try "python -m http.server" or "py -3 -m http.server"
 python3 -m http.server
-
-```cpp
 
 PYTHON=python3
 VENV_DIR=.venv

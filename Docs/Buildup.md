@@ -102,7 +102,7 @@ Inference specification completedImplementation pending
 
 The training engine is specified. The next milestone is the inference engine responsible for turning model predictions into generated text.
 
-1. Inference pipeline
+# 1. Inference pipeline
 
 1
 
@@ -358,7 +358,186 @@ What must exist before calling it a language model
 
 A configuration referring to qwen/qwen3-8b in DB/Model.yaml does not establish that NeoMind implements or owns that architecture. It is a model reference, not proof of an independently trained NeoMind model.
 
-7. Overall assessment
+NeoMind Evaluation Framework v0.6
+
+Evaluation specification completedTests not yet executedRead-only
+
+This milestone defines how NeoMind will prove that its tokenizer, Transformer, training engine and inference engine work correctly.
+
+1. Evaluation architecture
+
+1
+
+Tokenizer validation
+
+Encoding, decoding, vocabulary integrity and determinism
+
+2
+
+Architecture validation
+
+Tensor shapes, causal masking, gradients and numerical stability
+
+3
+
+Training validation
+
+Loss convergence, optimizer updates and checkpoint recovery
+
+4
+
+Inference validation
+
+Generation, sampling, EOS and KV-cache consistency
+
+5
+
+Language evaluation
+
+Held-out prediction and text-generation quality
+
+6
+
+Performance evaluation
+
+Memory, throughput and latency measurements
+
+2. Test categories
+
+Category	Required validation
+Tokenizer	Exact round-trip and deterministic IDs
+Transformer	Causal attention and output dimensions
+Numerical	No NaN or infinite values
+Training	Loss decreases on controlled data
+Checkpoints	Save/load equivalence
+Inference	Correct autoregressive generation
+KV cache	Cached versus uncached agreement
+Reproducibility	Fixed-seed repeatability
+Performance	Actual measured throughput and memory
+
+3. Language-model evaluation
+
+Perplexity
+
+PPL=\exp\left(
+-\frac{1}{N}\sum_{i=1}^{N}
+\log P(x_i\mid x_{<i})
+\right)
+
+Lower perplexity generally indicates better next-token prediction on the same evaluation dataset.
+
+Generation evaluation
+
+Evaluate:
+
+* Repetition and degeneration.
+* Coherence and continuity.
+* Instruction adherence.
+* Factual consistency against controlled references.
+* Code syntax preservation.
+* Multilingual text handling.
+
+Do not use training data as the only evaluation data.
+
+4. Benchmark protocol
+
+Every benchmark run must record:
+
+benchmark:
+  model_name: NeoMind
+  model_version: 0.1.0
+  tokenizer_fingerprint: REQUIRED
+  dataset_fingerprint: REQUIRED
+  random_seed: REQUIRED
+  measurements:
+    validation_loss: null
+    perplexity: null
+    tokens_per_second: null
+    inference_latency_ms: null
+    peak_memory_mb: null
+  environment:
+    runtime: REQUIRED
+    hardware: REQUIRED
+    precision: REQUIRED
+
+Null values mean not measured. Never substitute estimated performance figures.
+
+5. Proposed test structure
+
+tests/
+    tokenizer/
+        test_roundtrip.py
+        test_vocabulary.py
+        test_determinism.py
+    model/
+        test_shapes.py
+        test_causal_mask.py
+        test_gradients.py
+    training/
+        test_loss.py
+        test_checkpoint.py
+        test_reproducibility.py
+    inference/
+        test_generation.py
+        test_sampling.py
+        test_kv_cache.py
+    evaluation/
+        test_perplexity.py
+        test_metrics.py
+
+This is a proposed structure, not a claim that these files exist.
+
+6. Release gates
+
+NeoMind v0.1 release criteria
+
+Tokenizer correctness
+
+Required
+
+Model numerical stability
+
+Required
+
+Training convergence
+
+Required
+
+Checkpoint reproducibility
+
+Required
+
+Generation correctness
+
+Required
+
+Performance benchmarks
+
+Required
+
+A release cannot be declared validated merely because the model constructs or produces text.
+
+7. Project progress
+
+Milestone	Status
+v0.1 Architecture	
+v0.2 Tokenizer	
+v0.3 Transformer	
+v0.4 Training	
+v0.5 Inference	
+v0.6 Evaluation	
+Implementation	
+Actual testing	
+
+8. Highest-priority next milestone
+
+NeoMind v0.7 — Unified implementation and integration specification.
+
+It will establish the module boundaries, imports, configuration flow, checkpoint lifecycle, error handling, and integration tests for the complete model.
+
+No repository modifications, commits, third-party services, dependencies, downloads or publishing have occurred. The standing read-only restriction remains in force.
+
+# 7. Overall assessment
 
 Experimental / incomplete
 

@@ -22,42 +22,16 @@ except:
     use_qiskit = False
 
 # ------------------------------
-# 1️⃣ Dynamic repos list
+# 1. Local-only data source
 # ------------------------------
-REPO_URLS = [
-    "https://github.com/Web4application/EDQ-AI",
-    "https://github.com/Web4application/Brain",
-    "https://github.com/Web4application/enclov-AI",
-    "https://github.com/Web4application/swiftbot",
-    "https://github.com/Web4application/reallms",
-    "https://github.com/Web4application/kubu-hai.model.h5",
-    "https://github.com/Web4application/SERAI",
-    "https://github.com/Web4application/pilot_ai",
-    "https://github.com/Web4application/RODAAI",
-    "https://github.com/Web4application/congen-ai",
-    "https://github.com/Web4application/Lola-AI-Assistant",
-    "https://github.com/Web4application/project-upgrader-ai",
-    "https://github.com/Web4application/qubuhub-voice-narrator",
-    "https://github.com/Web4application/Ogugu",
-    "https://github.com/Web4application/AgbakoAI",
-    "https://github.com/Web4application/Neuralog",
-    "https://github.com/Web4application/Model",
-    "https://github.com/Web4application/roda_prompt_generator",
-    "https://github.com/Web4application/Lola"
-]
-
-def clone_repos_dynamic(base_dir="repos"):
-    os.makedirs(base_dir, exist_ok=True)
-    for url in REPO_URLS:
-        repo_name = url.rstrip("/").split("/")[-1]
-        repo_path = os.path.join(base_dir, repo_name)
-        if not os.path.exists(repo_path):
-            os.system(f"git clone {url} {repo_path}")
-        else:
-            os.system(f"cd {repo_path} && git pull")
-    print(f"✅ {len(REPO_URLS)} repos cloned/synced successfully")
-
-clone_repos_dynamic()
+# Training data is read only from this project's local data/ directory.
+# Set NEOMIND_DATA_DIR to use another local directory. No repository cloning,
+# pulling, or remote synchronization is performed.
+PROJECT_DIR = os.path.dirname(os.path.abspath(__file__))
+LOCAL_DATA_DIR = os.environ.get(
+    "NEOMIND_DATA_DIR",
+    os.path.join(PROJECT_DIR, "data")
+)
 
 # ------------------------------
 # 2️⃣ Numeric features extraction
@@ -82,17 +56,17 @@ def extract_numeric_features(repo_path):
     return features
 
 def build_numeric_data():
-    all_features = []
-    for url in REPO_URLS:
-        repo_name = url.rstrip("/").split("/")[-1]
-        repo_path = os.path.join("repos", repo_name)
-        feats = extract_numeric_features(repo_path)
-        all_features.extend(feats)
-    # pad/truncate to fixed size 16
-    numeric_data = []
-    for f in all_features:
-        vec = f + [0]*(16 - len(f)) if len(f)<16 else f[:16]
-        numeric_data.append(vec)
+    if not os.path.isdir(LOCAL_DATA_DIR):
+        return torch.empty((0, 16), dtype=torch.float)
+
+    features = extract_numeric_features(LOCAL_DATA_DIR)
+    # Each local file contributes one fixed-width numeric feature vector.
+    numeric_data = [
+        (f + [0] * (16 - len(f))) if len(f) < 16 else f[:16]
+        for f in features
+    ]
+    if not numeric_data:
+        return torch.empty((0, 16), dtype=torch.float)
     return torch.tensor(numeric_data, dtype=torch.float)
 
 numeric_data = build_numeric_data()
@@ -124,17 +98,21 @@ def tokenize_texts(texts, vocab=None, max_len=32):
     return tokenized, vocab
 
 def build_text_data():
-    all_texts = []
-    for url in REPO_URLS:
-        repo_name = url.rstrip("/").split("/")[-1]
-        repo_path = os.path.join("repos", repo_name)
-        all_texts.extend(read_texts_from_repo(repo_path))
+    all_texts = (
+        read_texts_from_repo(LOCAL_DATA_DIR)
+        if os.path.isdir(LOCAL_DATA_DIR)
+        else []
+    )
     tokenized, vocab = tokenize_texts(all_texts)
-    vocab_size = len(vocab)+1
-    max_len = max(len(t) for t in tokenized)
+    vocab_size = len(vocab) + 1
+    if not tokenized:
+        return torch.zeros((0, 1), dtype=torch.long), vocab_size
+
+    max_len = max(1, max(len(tokens) for tokens in tokenized))
     text_data = torch.zeros(len(tokenized), max_len, dtype=torch.long)
-    for i, t in enumerate(tokenized):
-        text_data[i, :len(t)] = torch.tensor(t)
+    for i, tokens in enumerate(tokenized):
+        if tokens:
+            text_data[i, :len(tokens)] = torch.tensor(tokens)
     return text_data, vocab_size
 
 text_data, vocab_size = build_text_data()
@@ -255,36 +233,20 @@ def train(model, X_num, X_txt, Y, epochs=20, batch_size=32, lr=1e-3):
     return model
 
 # ------------------------------
-# 9️⃣ Self-updating loop
-# ------------------------------
-CHECK_INTERVAL = 300  # seconds
-
-def update_and_retrain_loop(model, numeric_data, text_data, targets):
-    while True:
-        updated = False
-        for url in REPO_URLS:
-            repo_name = url.rstrip("/").split("/")[-1]
-            repo_path = os.path.join("repos", repo_name)
-            pull_status = os.system(f"cd {repo_path} && git pull")
-            if pull_status != 0:
-                print(f"⚠️ Repo {repo_name} pull failed or updated")
-            else:
-                updated = True
-        if updated:
-            print("🔄 Changes detected. Rebuilding numeric/text data and retraining NeoMind...")
-            numeric_data_new = build_numeric_data()
-            text_data_new, _ = build_text_data()
-            train(model, numeric_data_new, text_data_new, targets, epochs=10, batch_size=32)
-            print("✅ NeoMind retraining complete. Versioned weights saved.")
-        else:
-            print("⏳ No changes detected.")
-        time.sleep(CHECK_INTERVAL)
-
-# ------------------------------
-# 10️⃣ Entrypoint
+# 9. Entrypoint
 # ------------------------------
 if __name__ == "__main__":
+    if numeric_data.size(0) == 0 or text_data.size(0) == 0:
+        raise SystemExit(
+            "No local training data found. Add supported files under "
+            f"{LOCAL_DATA_DIR!r} or set NEOMIND_DATA_DIR to a local directory."
+        )
+
+    if numeric_data.size(0) != text_data.size(0):
+        raise SystemExit(
+            "Local numeric/text sample counts do not match; check the data directory."
+        )
+
     model = NeoMind(vocab_size)
     model = train(model, numeric_data, text_data, targets, epochs=30, batch_size=32)
-    print("🚀 NeoMind initial training complete. Starting self-updating loop...")
-    update_and_retrain_loop(model, numeric_data, text_data, targets)
+    print("NeoMind initial training complete. Remote synchronization is disabled.")

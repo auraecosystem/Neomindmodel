@@ -629,3 +629,166 @@ Highest-priority next step: Resolve the model dimensions, vocabulary strategy, s
 Boundary maintained: No repository edits, commits, publishing, third-party dependencies, external model downloads, or website updates have been performed or authorized.
 
 This establishes the architectural direction for NeoMind as an independent model family within LMLM.
+
+NeoMind — Model specification v0.1.1
+
+Design decisions establishedImplementation pending
+
+Executed the next design milestone: selecting a concrete initial architecture, tokenizer strategy, and compatibility contract.
+
+Scope: Design execution only. No repository files changed, no external services, no third-party dependencies, and no publishing.
+
+1. Canonical model configuration
+
+I recommend starting with a compact decoder-only Transformer. This gives NeoMind a testable language-model foundation without prematurely committing to a large training infrastructure.
+
+NeoMind 0.1
+
+Proposed initial research configuration
+
+8
+
+Transformer layers
+
+512
+
+Hidden dimensions
+
+8
+
+Attention heads
+
+16,384
+
+Vocabulary size
+
+2,048
+
+Maximum sequence length
+
+2,048
+
+Feed-forward dimension
+
+Estimated parameter count: approximately 25 million with tied token embeddings, subject to implementation details.
+
+Component	Decision
+Architecture	Decoder-only Transformer
+Attention	Causal multi-head attention
+Position encoding	RoPE
+Normalization	RMSNorm
+Activation	SwiGLU
+Embeddings	Token embeddings
+Output	Vocabulary logits
+Objective	Next-token prediction
+Loss	Cross-entropy
+Initial precision	FP32
+Inference	Autoregressive decoding
+KV cache	Planned
+
+2. NeoMind tokenizer
+
+Selected strategy
+
+Byte-fallback Byte Pair Encoding (BPE), implemented as a native NeoMind component.
+
+Why:
+
+* Deterministic vocabulary.
+* Efficient subword representation.
+* Handles multilingual and unfamiliar text through UTF-8 byte fallback.
+* Does not require an external tokenizer library.
+* Supports reproducible training and inference.
+
+Special token allocation:
+
+Token	ID
+PAD	0
+UNK	1
+BOS	2
+EOS	3
+
+The remaining IDs are reserved for learned BPE vocabulary entries.
+
+Tokenizer requirements:
+
+* Deterministic training and encoding.
+* Versioned vocabulary and merge rules.
+* UTF-8 byte fallback.
+* Reversible decoding where the input representation permits it.
+* Compatibility checks against model checkpoints.
+
+3. Canonical configuration
+
+model:
+  name: NeoMind
+  version: "0.1.1"
+  architecture: decoder_only_transformer
+  vocab_size: 16384
+  hidden_size: 512
+  num_layers: 8
+  num_attention_heads: 8
+  intermediate_size: 2048
+  max_sequence_length: 2048
+  position_encoding: rope
+  attention_type: causal
+  normalization: rmsnorm
+  activation: swiglu
+  tie_word_embeddings: true
+tokenizer:
+  algorithm: byte_fallback_bpe
+  vocab_size: 16384
+  special_tokens:
+    pad: 0
+    unk: 1
+    bos: 2
+    eos: 3
+training:
+  objective: next_token_prediction
+  loss: cross_entropy
+  precision: fp32
+inference:
+  autoregressive: true
+  kv_cache: planned
+
+4. Checkpoint compatibility
+
+Every NeoMind checkpoint must preserve:
+
+* Architecture configuration.
+* Model parameters.
+* Tokenizer vocabulary.
+* BPE merge rules.
+* Tokenizer version.
+* Training step and optimizer state.
+* Model version and checkpoint integrity metadata.
+
+Invariant: A model must reject an incompatible tokenizer rather than silently generating incorrect token sequences.
+
+5. Development sequence
+
+* Tokenizer implementation
+    BPE training, encoding, decoding, byte fallback and tests.
+* Model implementation
+    Embeddings, RoPE, causal attention, Transformer blocks and LM head.
+* Training engine
+    Dataset batching, next-token targets, optimization and checkpointing.
+* Inference engine
+    Sampling, stopping conditions and KV cache.
+* Validation
+    Causal-mask tests, overfitting test, checkpoint round-trip and generation tests.
+
+6. Execution record
+
+Work item	Status
+Architecture selection	
+Model dimensions	
+Tokenizer strategy	
+Checkpoint contract	
+Tokenizer source code	
+Transformer source code	
+Training and evaluation	
+
+Next highest-priority engineering task: implement and test the native NeoMind tokenizer as an isolated component before constructing the Transformer.
+
+The 0.1.1 configuration is a proposed baseline, not a benchmarked or trained model. The repository remains unchanged under your no-update restriction.

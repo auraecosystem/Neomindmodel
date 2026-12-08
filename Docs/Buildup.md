@@ -377,8 +377,225 @@ Reproducible build	Not established
 Production readiness	Not ready
 
 These are qualitative source-review findings, not measured benchmark scores.
+NeoMind Training Engine v0.4
 
-Highest-priority next action
+Training specification completedImplementation pendingRead-only
+
+The next component is the training system that turns NeoMind’s Transformer architecture into a trainable language model.
+
+1. Training architecture
+
+1
+
+Local dataset
+
+UTF-8 text corpus
+
+2
+
+Tokenizer
+
+NeoMind byte-level BPE
+
+3
+
+Sequence builder
+
+Create fixed-length input and target sequences
+
+4
+
+Batch loader
+
+Produce training batches
+
+5
+
+NeoMind model
+
+Causal Transformer forward pass
+
+6
+
+Loss engine
+
+Next-token cross-entropy
+
+7
+
+Optimizer
+
+AdamW parameter updates
+
+8
+
+Evaluation and checkpointing
+
+Validation, metrics and recovery
+
+2. Dataset contract
+
+Proposed local dataset layout:
+
+dataset/
+    train.txt
+    validation.txt
+    manifest.json
+
+Requirements:
+
+* UTF-8 input.
+* Deterministic preprocessing.
+* Duplicate detection.
+* Empty-document rejection.
+* Train/validation separation before sequence generation.
+* Dataset fingerprinting.
+* No silent truncation of training documents.
+
+The dataset manifest should record corpus version, document count, token count, tokenizer fingerprint and preprocessing configuration.
+
+3. Sequence construction
+
+For a token stream:
+
+x_1,x_2,x_3,\\ldots,x_{T+1}
+
+Construct:
+
+Input=x_1,\\ldots,x_TTarget=x_2,\\ldots,x_{T+1}
+
+Each input position predicts the following token.
+
+For a batch of 8 sequences with length 1,024:
+
+Tensor	Shape
+Input IDs	[8, 1024]
+Target IDs	[8, 1024]
+Logits	[8, 1024, 16384]
+
+Padding positions must be excluded from the loss calculation.
+
+4. Training objective
+
+\mathcal{L} =
+-\frac{1}{N}
+\sum_{i=1}^{N}
+\log P_\theta(y_i\mid x_{\leq i})
+
+Use cross-entropy over valid target tokens.
+
+Recommended initial optimizer configuration:
+
+Parameter	Baseline
+Optimizer	AdamW
+Learning rate	0.0003
+Weight decay	0.1
+Warmup	500 steps
+Scheduler	Cosine decay
+Gradient clipping	1.0
+Batch size	8
+Sequence length	1,024
+Precision	FP32 baseline
+
+These are experimental starting values, not empirically validated optimal settings.
+
+5. Training loop contract
+
+for batch in train_loader:
+    input_ids = batch["input_ids"]
+    targets = batch["targets"]
+    optimizer.zero_grad()
+    logits = model(input_ids)
+    loss = cross_entropy(
+        logits.reshape(-1, vocab_size),
+        targets.reshape(-1),
+        ignore_index=PAD_ID,
+    )
+    loss.backward()
+    clip_grad_norm_(model.parameters(), 1.0)
+    optimizer.step()
+    scheduler.step()
+
+The production implementation must additionally handle device placement, training/evaluation modes, non-finite loss detection, checkpoint recovery and reproducible random seeds.
+
+6. Evaluation metrics
+
+Metric	Purpose
+Training loss	Optimization progress
+Validation loss	Generalization
+Perplexity	Language-model prediction quality
+Tokens per second	Training throughput
+Gradient norm	Optimization stability
+Checkpoint recovery	Training reliability
+
+Perplexity:
+
+PPL=e^{\mathcal{L}_{validation}}
+
+A decreasing training loss alone does not establish language-model quality. Validation and held-out generation tests are required.
+
+7. Checkpoint recovery
+
+The training checkpoint must preserve:
+
+* Model parameters.
+* Optimizer state.
+* Scheduler state.
+* Current training step.
+* Random-number generator states.
+* Model configuration.
+* Tokenizer fingerprint.
+* Dataset fingerprint.
+
+A resumed run should continue from the saved state rather than silently restart optimization.
+
+8. Acceptance criteria
+
+* Dataset loads deterministically.
+* Train/validation separation is verified.
+* Input and target sequences align correctly.
+* Padding is excluded from loss.
+* Gradients are finite.
+* Optimizer updates model parameters.
+* Validation runs without modifying training state.
+* Checkpoint saves and resumes correctly.
+* Training metrics are calculated from actual measurements.
+* No network or external repository access is required.
+
+9. NeoMind roadmap
+
+Architecture v0.1
+
+Specified
+
+Tokenizer v0.2
+
+Specified
+
+Transformer v0.3
+
+Specified
+
+Training engine v0.4
+
+Specified
+
+Native implementations
+
+Pending
+
+Inference and generation
+
+Pending
+
+Evaluation and benchmark
+
+Pending
+
+Next milestone: NeoMind Inference Engine v0.5 — autoregressive generation, sampling strategies, KV caching, context management and stopping criteria.
+
+Execution boundary: This specification was completed without changing repository files, installing dependencies, downloading external models, or publishing anything. ^D remains read-only under your standing repository restrictions.
+# Highest-priority next action
 
 Establish the canonical identity and architecture of NeoMind before extending the implementation.
 

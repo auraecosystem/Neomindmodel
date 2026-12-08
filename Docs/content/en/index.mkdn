@@ -122,3 +122,122 @@ flowchart TB
     H["External Repository Synchronization"] -.->|Disabled| A
 ```
 Design principle: Local execution, independent model development, explicit data ownership, and no automatic third-party synchronization.
+
+
+📜 License
+
+This project is licensed under the MIT License.
+© 2025 Seriki Yakub (KUBU LEE). All rights reserved.
+
+
+## **2️⃣ ARCHITECTURE.md**
+
+
+# System Architecture — Brain AI Core
+
+## 🧠 Overview
+Brain is a cognitive framework organized around modular reasoning, data persistence, and adaptive learning.
+
+**Layers:**
+1. Core — logic & reasoning
+2. Memory — data persistence
+3. API — optional FastAPI endpoints
+4. Training — AI model adaptation
+
+## 🔄 Data Flow
+Input → Reasoning → Memory → Response → Retraining
+
+## ⚙️ Technologies
+Python, FastAPI, Redis/PostgreSQL, NumPy/PyTorch, Docker, GitHub Actions
+
+## 🔮 Future Roadmap
+- Add agentic reasoning modules  
+- Integrate RODAAI analytics  
+- Expand reinforcement learning hooks
+
+
+
+
+3️⃣ API_REFERENCE.md
+
+# API Reference — Brain
+
+## 🧠 Core Module
+
+### class BrainCore
+| Method | Description |
+|--------|-------------|
+| think(prompt: str) | Processes input and returns a cognitive response |
+| remember(key: str, value: Any) | Stores a piece of data in memory |
+| recall(key: str) -> Any | Retrieves stored information |
+| train(data: dict) | Triggers internal retraining or adaptation |
+
+## 🌐 API Layer (FastAPI)
+| Route | Method | Description |
+|-------|--------|-------------|
+| /think | POST | Sends a prompt to BrainCore and receives a response |
+| /remember | POST | Saves data to memory |
+| /recall | GET | Retrieves stored data from memory |
+
+
+
+
+4️⃣ DEPLOYMENT.md
+
+# Deployment Guide — Brain
+
+## 🧩 Local Development
+
+```bash
+python -m venv venv
+source venv/bin/activate
+pip install -r requirements.txt
+python main.py
+```
+🐳 Docker Setup
+```bash
+docker build -t web4-brain .
+docker run -p 8000:8000 web4-brain
+```
+⚙️ CI/CD
+	•	GitHub Actions workflow in .github/workflows/deploy.yml
+	•	Automatically builds and deploys to Render, AWS, or other hosts
+
+🔒 Production Setup
+	•	Use Gunicorn + Uvicorn for high performance
+	•	Set environment variables in .env
+	•	Enable HTTPS with Nginx reverse proxy
+
+
+
+## **5️⃣ CONTRIBUTING.md**
+
+
+# Contributing to Brain
+
+Thanks for helping make Brain smarter 🧠
+
+## 💡 How to Contribute
+1. Fork the repository  
+2. Create a feature branch:  
+   ```bash
+   git checkout -b feature/amazing-feature
+```
+	3.	Commit your changes with clear messages
+	4.	Push to your branch and open a Pull Request
+
+🧩 Code Style
+	•	Follow PEP8 guidelines
+	•	Include docstrings for all public methods
+	•	Use type hints
+
+✅ Testing
+
+Run tests before committing:
+
+pytest
+
+🧾 Licensing
+
+By contributing, you agree that your code will be licensed under the MIT License.
+

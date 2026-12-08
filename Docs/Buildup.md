@@ -232,3 +232,168 @@ My recommendation is to make NeoMind’s language-model core the authoritative m
 Review boundary: Read-only source inspection. No repository files were modified, no code was executed, no external repositories were cloned or synchronized, and no third-party services were contacted.
 
 The next useful step is a deeper file-by-file audit of the model core, beginning with NeomindAI.py, neomind.py, paper/lmlm/init.py and the model loaders, to establish which components can be retained and which are only prototypes.
+
+NeoMindmodel — execution audit results
+
+The focused source audit confirms a central issue: the repository contains several independent experimental implementations, but they do not yet constitute one coherent, reproducible model system.
+
+I inspected the source of the principal model, training, and loading files. This was a static review; I did not run the code or change the repository.
+
+1. Core model: NeomindAI.py
+
+The file defines a hybrid network:
+
+* EDQBranch: maps 16 numeric features through two fully connected layers to 64 dimensions.
+* BrainBranch: embeds word IDs and uses a GRU to produce a 64-dimensional representation.
+* Fusion layers: combine both representations and produce a 16-dimensional output.
+* Training: uses Adam and mean-squared error.
+* Checkpointing: saves versioned PyTorch state dictionaries.
+
+This is a real neural-network prototype, but its current learning objective is not language modelling.
+
+Specific defects:
+
+* targets = numeric_data.clone() makes the network learn to reproduce numeric features. It does not teach the model to predict the next token.
+* The tokenizer creates a vocabulary dynamically, but the vocabulary mapping is not saved with the model weights.
+* Sequences are truncated to 32 tokens, losing most of the context in longer source files.
+* quantum_entropy_scalar() generates a random scalar when Qiskit is unavailable. This makes forward passes nondeterministic and introduces noise unrelated to the input.
+* The training loop assumes the numeric and text datasets have matching row counts and ordering. That relationship is not explicitly validated.
+* The update loop rebuilds the data but passes the old targets tensor into retraining. New data can therefore produce inconsistent sample counts and targets.
+* Repository synchronization executes during module import, before the main entrypoint.
+
+The last issue is particularly important: importing this model can trigger external Git operations. It must not be executed under your current private-work constraint.
+
+2. Transformer experiment: paper/lmlm/init.py
+
+This file is particularly important because it contains the repository’s closest attempt at a Transformer-based text architecture.
+
+Its BrainText class uses:
+
+* Token embeddings of dimension 64.
+* A PyTorch TransformerEncoder.
+* One encoder layer with four attention heads.
+* GELU activation.
+* Mean pooling.
+* A final projection layer.
+
+However, it is not a generative Transformer language model.
+
+Why?
+
+Required capability	Current implementation
+Transformer attention	Present
+Token embeddings	Present
+Causal attention mask	Absent
+Autoregressive next-token objective	Absent
+Language-model output head	Absent
+Token-by-token generation	Absent
+KV cache	Absent
+Saved tokenizer	Absent
+
+The encoder can process a sequence into a representation, but it does not generate a continuation.
+
+There is also a serious file-organization defect: paper/lmlm/init.py combines a model experiment with robotics execution. It imports serial, camera, sensor and MQTT modules, then contains an Arduino control loop outside the if __name__ == "__main__" guard.
+
+That means importing the module can initiate hardware operations. It should not be treated as a safe reusable model library.
+
+3. Model loader: a disconnected architecture
+
+The repository has multiple loader implementations:
+
+* models/loader.py
+* loader.py
+* Neomind_hub.py
+
+They parse .cfml model configurations and attempt to instantiate NeoMindConfig and NeoMindModel.
+
+But the imports defining those classes are commented out, and the referenced implementation files were not found at the inspected paths.
+
+The loader therefore has an unresolved dependency on model classes.
+
+The configuration in DB/Model.yaml references Qwen3-8B and external model formats. That is metadata describing an external model family; it does not demonstrate an implemented NeoMind decoder.
+
+Finding: there are configuration and loading concepts, but no verified, self-contained model-loading pipeline.
+
+4. Incremental learning application
+
+App.py, Utils/model_utils.py, Utils/trainer.py and Utils/data_utils.py represent a separate machine-learning application.
+
+It uses TF-IDF, SGDClassifier and LabelEncoder, rather than the PyTorch model architecture.
+
+Additional defects:
+
+* App.py uses json.load() without importing json.
+* train_incremental() tests "trained" not in model, but the default model already contains "trained": False. Its first-training branch is consequently unreachable for a fresh model.
+* A fresh TfidfVectorizer needs fitting before transform() can be used.
+* New labels can break incremental label encoding.
+* The reported accuracy and loss are randomly generated, not evaluated.
+* append_data() uses Python’s built-in hash() for record IDs, which is not a durable cross-process identifier.
+* load_new_data() and mark_processed() have no transaction or concurrency protection.
+
+This is not a trustworthy continual-learning implementation yet.
+
+5. Canonical implementation decision
+
+My technical recommendation is to avoid treating every existing file as an independent model that must be preserved.
+
+The repository should have one authoritative model core, with the experimental implementations clearly classified.
+
+Existing work	Recommended disposition
+NeomindAI.py	Retain as a hybrid neural-network research prototype
+neomind.py	Compare against NeomindAI.py; consolidate only after identifying unique functionality
+paper/lmlm/init.py	Separate Transformer research from robotics execution
+EDQ_main.py	Retain as an EDQ demonstration, not a production training system
+ai/ann_model.py	Keep within robotics decision experiments
+ai/snn_model.py	Reclassify as a basic feed-forward reflex prototype
+App.py and Utils/	Treat as a separate incremental-classification experiment
+Model loaders	Unresolved until the actual model/configuration implementation is established
+DB/Model.yaml	Treat as external model metadata, not NeoMind architecture evidence
+
+6. Proposed NeoMind model specification
+
+The next architecture should be designed around autoregressive language modelling:
+
+NeoMind causal language model
+
+Text input
+
+Raw text or token IDs
+
+NeoMind Tokenizer
+
+Versioned vocabulary · special tokens · encode/decode
+
+Token + positional embeddings
+
+Causal Transformer decoder
+
+Masked self-attention · feed-forward layers · normalization · residual connections
+
+Language-model head
+
+Vocabulary logits · next-token prediction
+
+Generation and inference
+
+Sampling · stopping criteria · KV cache · context management
+
+The robotics and EDQ research can remain separate modules. The language-model core should not need a camera, serial port, MQTT broker or repository synchronization to import, train or generate text.
+
+7. Execution verdict
+
+Audit completed — static review
+
+Question	Result
+Does NeoMind have PyTorch neural-network code?	Yes
+Does it have Transformer experiments?	Yes
+Does it have a complete causal language model?	Not verified; inspected implementation lacks it
+Does it have a stable tokenizer/model artifact contract?	No
+Does it have a reliable training and evaluation pipeline?	No
+Does it have a working unified model loader?	Not established
+Is the current code production-ready?	No
+
+Single highest-priority next step: define the canonical NeoMind causal-model specification and its tokenizer/checkpoint contract before writing or changing implementation code.
+
+Execution boundary: I inspected source files through read-only repository access. I did not run scripts, access hardware, install packages, synchronize repositories, modify files, commit changes, or publish anything.
+
+The next phase should be a design and compatibility specification, not an automatic rebuild.

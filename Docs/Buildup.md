@@ -921,3 +921,148 @@ Training and benchmarks
 Boundary: Inspection only. No files, branches, commits, settings, projects or websites were modified by me. No third-party dependencies or services were introduced.
 
 The next step is to develop and test NeoMind’s tokenizer as a standalone implementation, without writing anything to GitHub.
+NeoMind v0.1 — Model Configuration and Tokenizer Decision
+
+Design decisions establishedRead-only execution
+
+The next architectural milestone is resolved as a proposed baseline for the first independently implemented NeoMind model.
+
+1. Initial model dimensions
+
+~8 million
+
+Approximate parameters, including token embeddings and a tied language-model output head
+
+Parameter	Baseline
+Architecture	Decoder-only Transformer
+Vocabulary size	16,384
+Hidden dimension	256
+Transformer layers	6
+Attention heads	8
+Head dimension	32
+Feed-forward dimension	1,024
+Maximum context	1,024 tokens
+Position encoding	RoPE
+Normalization	RMSNorm
+Attention	Causal
+Output	Vocabulary logits
+Embedding sharing	Tied weights
+
+Reason: This is a manageable research-scale model for validating NeoMind’s architecture, tokenizer, training pipeline, and inference implementation before scaling.
+
+It is not a claim that this model will match larger language models.
+
+2. Independent tokenizer
+
+Selected: Byte-level BPE
+
+NeoMind should implement its tokenizer internally rather than depend on an external tokenizer package.
+
+Token range	Purpose
+0	PAD
+1	BOS
+2	EOS
+3	UNK
+4–259	All 256 byte values
+260 onward	Learned BPE merges
+
+Vocabulary target: 16,384 entries.
+
+Required operations:
+
+* encode(text)
+* decode(token_ids)
+* train(corpus)
+* save(path)
+* load(path)
+* validate()
+
+Byte-level encoding provides lossless UTF-8 coverage, including Nigerian languages, multilingual text, programming languages, and uncommon characters.
+
+3. Proposed training contract
+
+* Objective: next-token prediction.
+* Loss: cross-entropy.
+* Optimizer: AdamW.
+* Learning-rate schedule: warmup followed by cosine decay.
+* Gradient clipping: enabled.
+* Checkpointing: resumable.
+* Evaluation: validation loss and perplexity.
+* Data isolation: local corpus only.
+
+No external model weights or datasets are required by this design.
+
+4. Canonical configuration
+
+model:
+  name: NeoMind
+  version: 0.1.0
+  architecture: causal_transformer
+  vocab_size: 16384
+  hidden_size: 256
+  num_layers: 6
+  num_attention_heads: 8
+  intermediate_size: 1024
+  max_sequence_length: 1024
+  position_encoding: rope
+  attention_type: causal
+  normalization: rmsnorm
+  tie_embeddings: true
+tokenizer:
+  algorithm: byte_level_bpe
+  implementation: native
+  vocab_size: 16384
+  encoding: utf8
+  special_tokens:
+    pad: 0
+    bos: 1
+    eos: 2
+    unk: 3
+training:
+  objective: next_token_prediction
+  loss: cross_entropy
+  optimizer: adamw
+  scheduler: cosine_with_warmup
+  gradient_clipping: true
+inference:
+  autoregressive: true
+  kv_cache: true
+
+5. Scaling roadmap
+
+Version	Hidden size	Layers	Context
+0.1 Research	256	6	1,024
+0.2 Expansion	512	8	2,048
+0.3 Advanced	768	12	4,096
+
+These are proposed configurations, not trained or benchmarked models.
+
+6. Execution report
+
+Architecture baseline
+
+Defined
+
+Tokenizer algorithm
+
+Selected
+
+Training contract
+
+Defined
+
+Checkpoint implementation
+
+Pending
+
+Native tokenizer implementation
+
+Pending
+
+Model implementation and tests
+
+Not started
+
+Next priority: Define the tokenizer’s BPE training algorithm, merge-ranking rules, serialization format, and deterministic test vectors. This should be completed before the model implementation depends on it.
+
+Repository boundary: No files changed, no commits, no external repositories, no third-party packages, and no publishing.

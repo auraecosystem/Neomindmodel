@@ -1,4 +1,4 @@
-# Minimal starter requirements for Brain project
+# Existing dependencies for NeoMind model and robotics experiments
 numpy
 opencv-python-headless
 scikit-learn

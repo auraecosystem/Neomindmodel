@@ -1,0 +1,124 @@
+NeoMind — Architecture and Execution Flow
+
+1. System Architecture
+```mermaid
+flowchart TD
+    A["NeoMind Project"] --> B["NeomindAI.py"]
+    B --> C["Local Data Manager"]
+    C --> D["data/"]
+    C --> E["NEOMIND_DATA_DIR"]
+    D --> F["Numeric Feature Extraction"]
+    E --> F
+    D --> G["Text Loading"]
+    E --> G
+    F --> H["EDQ Branch"]
+    G --> I["Brain Branch"]
+    H --> J["Feature Fusion"]
+    I --> J
+    J --> K["NeoMind Output"]
+    K --> L["Training Engine"]
+    L --> M["Versioned Model Weights"]
+```
+# 2. Execution Flow
+```mermaid
+flowchart TD
+    A["Start NeoMind"] --> B["Load local configuration"]
+    B --> C["Discover local training data"]
+    C --> D["Extract numeric features"]
+    C --> E["Load and tokenize text"]
+    D --> F["Validate datasets"]
+    E --> F
+    F --> G{"Data valid?"}
+    G -->|No| H["Stop with diagnostic message"]
+    G -->|Yes| I["Initialize NeoMind"]
+    I --> J["Train model"]
+    J --> K["Calculate training loss"]
+    K --> L["Save versioned weights"]
+    L --> M["Training complete"]
+    M --> N["No automatic remote synchronization"]
+```
+3. Neural Network Structure
+```mermaid
+flowchart LR
+    A["Numeric Input<br/>16 features"] --> B["EDQ Branch"]
+    B --> C["128 → 64"]
+    C --> D["Numeric Representation"]
+    E["Text Input<br/>Token IDs"] --> F["Embedding<br/>64 dimensions"]
+    F --> G["GRU<br/>64 hidden units"]
+    G --> H["Text Representation"]
+    D --> I["Feature Fusion"]
+    H --> I
+    I --> J["128-dimensional fusion layer"]
+    J --> K["16-dimensional output"]
+```
+4. Local-Only Data Policy
+
+Component	Current behavior
+Training data	Local files
+Default data directory	data/
+Custom data directory	NEOMIND_DATA_DIR
+Automatic Git cloning	Disabled
+Automatic Git pulling	Disabled
+Remote synchronization loop	Removed
+Model weight saving	Versioned .pth files
+
+5. Project Directory Concept
+```
+Neomindmodel/
+│
+├── NeomindAI.py
+│
+├── data/
+│   ├── training_data.md
+│   ├── training_data.txt
+│   └── training_data.json
+│
+├── NeoMind_weights_v1.pth
+│
+├── Model/
+│   └── config.yml
+│
+├── Docs/
+│
+└── README.md
+```
+This is an illustrative directory layout, not a claim that every listed file or directory currently exists.
+
+6. Execution Commands
+
+Run from the NeoMind project directory:
+
+python NeomindAI.py
+
+Use a custom local dataset directory:
+
+NEOMIND_DATA_DIR=/path/to/local/data python NeomindAI.py
+
+7. Current Engineering Status
+
+* [x]	Remove automatic remote repository cloning.
+* [x]	Remove automatic remote repository pulling.
+* [x]	Remove the remote synchronization loop.
+* [x]	Introduce local-only dataset discovery.
+* [x]	Add empty-dataset validation.
+* [x]	Verify updated source on the repository.
+* [ ]	Execute runtime tests.
+* [ ]	Implement a native tokenizer.
+* [ ]	Implement a causal decoder-only Transformer.
+* [ ]	Establish checkpoint compatibility tests.
+* [ ]	Establish reproducible training and evaluation.
+
+8. Architecture Boundary
+
+NeoMind’s model execution must remain independent of external repository synchronization.
+```mermaid
+flowchart TB
+    A["NeoMind Core"] --> B["Tokenizer"]
+    A --> C["Neural Network"]
+    A --> D["Training Engine"]
+    A --> E["Inference Engine"]
+    A --> F["Local Data"]
+    A --> G["Local Checkpoints"]
+    H["External Repository Synchronization"] -.->|Disabled| A
+```
+Design principle: Local execution, independent model development, explicit data ownership, and no automatic third-party synchronization.

@@ -2211,3 +2211,154 @@ Next milestone: NeoMind v0.8 — Security, reliability and artifact integrity.
 This will cover checkpoint integrity, safe serialization, input validation, resource limits and isolation of experimental robotics components.
 
 Execution boundary: No repository files were changed. No third-party dependencies, services, integrations, repositories or websites were introduced. All work remains read-only.
+NeoMind v0.8 — Security, Reliability and Artifact Integrity
+
+Security specification completedImplementation pendingRead-only
+
+This milestone establishes security and reliability requirements before NeoMind’s first implementation.
+
+1. Security architecture
+
+Input validation
+
+Validate text, token IDs, configuration and tensor dimensions
+
+NeoMind Core
+
+Controlled model execution and resource management
+
+Artifact integrity
+
+Checkpoint verification, compatibility and recovery
+
+Evaluation and audit
+
+Reproducible tests and execution records
+
+2. Checkpoint security
+
+Checkpoint handling must follow these rules:
+
+* Never load untrusted serialized objects using unrestricted Python pickle deserialization.
+* Prefer tensor-only formats and explicitly validated metadata.
+* Validate tensor names, shapes, dimensions and data types.
+* Verify integrity hashes before loading.
+* Reject corrupted or incompatible checkpoints.
+* Keep checkpoint loading separate from model execution.
+
+Proposed artifact layout:
+
+artifacts/
+└── neomind-0.1/
+    ├── model.safetensors
+    ├── config.json
+    ├── tokenizer.json
+    ├── manifest.json
+    └── integrity.json
+
+The proposed tensor filename is a format designation, not an existing artifact.
+
+3. Integrity contract
+
+Every model artifact should have a manifest containing:
+
+Field	Purpose
+Model ID	Unique model identity
+Model version	Architecture compatibility
+Tokenizer fingerprint	Vocabulary verification
+Configuration hash	Configuration integrity
+Weight hash	Weight integrity
+Training step	Training provenance
+Dataset fingerprint	Dataset identification
+Creation metadata	Reproducibility
+
+Use a cryptographic hash such as SHA-256 for integrity verification.
+
+A hash verifies that content matches an expected digest; it does not prove that the model is trustworthy or that its training data is legitimate.
+
+4. Resource protection
+
+Resource	Required protection
+Memory	Configurable memory limits
+Sequence length	Maximum context enforcement
+Batch size	Validated upper bounds
+Generation	Maximum new-token limit
+CPU/GPU	Device and allocation validation
+Dataset	File-size and document limits
+Checkpoints	Storage and integrity checks
+
+The inference engine must not allocate unlimited cache memory.
+
+5. Experimental subsystem isolation
+
+This is particularly important for the current repository.
+
+Component	Isolation requirement
+Language-model core	No hardware initialization
+Robotics	Separate runtime
+Serial connections	Explicit initialization
+Camera	Explicit initialization
+MQTT	Explicit connection request
+Repository synchronization	Disabled
+Training	Local data and controlled execution
+
+Importing NeoMind Core must never unexpectedly activate robotics or network operations.
+
+6. Failure and recovery policy
+
+Define explicit behavior for:
+
+* Interrupted training.
+* Corrupted checkpoints.
+* Incompatible tokenizer versions.
+* Invalid configuration.
+* Out-of-memory conditions.
+* Non-finite gradients.
+* Invalid input sequences.
+* Interrupted inference.
+
+Never silently replace a failed model with an external model or automatically download missing components.
+
+7. Security acceptance tests
+
+* Invalid checkpoints are rejected.
+* Checkpoint hashes are verified.
+* Unsafe deserialization is avoided.
+* Configuration validation works.
+* Resource limits are enforced.
+* Training can resume from a valid checkpoint.
+* Corrupted metadata is rejected.
+* Core imports have no hardware or network side effects.
+* Robotics experiments remain isolated.
+* No automatic external repository synchronization occurs.
+
+8. Updated roadmap
+
+Milestone	Status
+v0.1 Architecture	
+v0.2 Tokenizer	
+v0.3 Transformer	
+v0.4 Training	
+v0.5 Inference	
+v0.6 Evaluation	
+v0.7 Integration	
+v0.8 Security	
+Implementation	
+
+9. Next milestone
+
+NeoMind v0.9 — Developer tooling and reproducible experiments.
+
+This will define:
+
+* Local training commands.
+* Configuration validation commands.
+* Checkpoint inspection.
+* Dataset inspection.
+* Experiment tracking.
+* Local diagnostic reports.
+* Reproducible test execution.
+
+The goal is a model that can be developed, trained, inspected and tested entirely within its own repository.
+
+Execution report: Specification completed. No files modified, no dependencies installed, no external services contacted, and no publishing performed. The repository remains under the established read-only restriction.

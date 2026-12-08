@@ -1066,3 +1066,207 @@ Not started
 Next priority: Define the tokenizer’s BPE training algorithm, merge-ranking rules, serialization format, and deterministic test vectors. This should be completed before the model implementation depends on it.
 
 Repository boundary: No files changed, no commits, no external repositories, no third-party packages, and no publishing.
+
+NeoMind Tokenizer — BPE Specification v0.2
+
+Specification completedImplementation pendingRepository unchanged
+
+The next design milestone is now defined: NeoMind will use an independently implemented, deterministic byte-level BPE tokenizer.
+
+1. Token ID allocation
+
+The vocabulary has exactly 16,384 entries.
+
+ID range	Allocation
+0	PAD
+1	BOS
+2	EOS
+3	UNK
+4–259	256 byte tokens
+260–16,383	Learned BPE tokens
+
+The initial byte tokens represent raw UTF-8 bytes, not individual Unicode characters.
+
+This guarantees that every valid UTF-8 input can be represented without requiring an unknown-character fallback.
+
+2. BPE training algorithm
+
+The tokenizer training procedure:
+
+1
+
+Corpus ingestion
+
+Read local UTF-8 training text.
+
+2
+
+Byte conversion
+
+Convert text into byte sequences.
+
+3
+
+Initial vocabulary
+
+Initialize the 256 byte symbols.
+
+4
+
+Pair counting
+
+Count adjacent token pairs across the corpus.
+
+5
+
+Merge selection
+
+Select the most frequent eligible pair.
+
+6
+
+Vocabulary expansion
+
+Assign the next available token ID.
+
+7
+
+Repeat
+
+Continue until vocabulary target or stopping condition.
+
+8
+
+Serialization
+
+Save vocabulary, merge ranks and metadata.
+
+Deterministic merge selection
+
+For each iteration:
+
+* Count all adjacent pairs.
+* Select the pair with the highest frequency.
+* Break frequency ties lexicographically using the pair’s byte representation.
+* Merge the selected pair throughout the training corpus.
+* Assign the next sequential token ID.
+* Record the merge operation and its rank.
+
+Stop when the vocabulary reaches 16,384 entries or no eligible pair remains.
+
+The tie-breaking rule ensures identical corpora and training parameters produce identical merge tables.
+
+3. Encoding contract
+
+def encode(text):
+    raw_bytes = text.encode("utf-8")
+    tokens = list(raw_bytes)
+    while eligible_merge_exists(tokens):
+        pair = highest_ranked_pair(tokens)
+        tokens = apply_merge(tokens, pair)
+    return [BYTE_OFFSET + token_id for token_id in tokens]
+
+This is conceptual pseudocode. The production implementation must use the exact vocabulary IDs and merge representation.
+
+Important: Special tokens are handled explicitly. Ordinary user text must not accidentally turn into BOS, EOS or PAD tokens.
+
+4. Decoding contract
+
+def decode(token_ids):
+    output = bytearray()
+    for token_id in token_ids:
+        if token_id in SPECIAL_TOKENS:
+            handle_special_token(token_id)
+        else:
+            output.extend(token_bytes(token_id))
+    return output.decode("utf-8", errors="strict")
+
+The decoder must reject invalid token IDs and malformed UTF-8 rather than silently corrupting text.
+
+5. Serialization format
+
+Proposed local artifact:
+
+neomind-tokenizer/
+    tokenizer.json
+    vocab.json
+    merges.json
+    manifest.json
+
+manifest.json must identify:
+
+* Tokenizer version.
+* Algorithm and normalization policy.
+* Vocabulary size.
+* Special-token IDs.
+* UTF-8 encoding.
+* Merge count.
+* Vocabulary and merge-table integrity hashes.
+* Training corpus fingerprint.
+
+The tokenizer and model checkpoint must carry matching tokenizer fingerprints.
+
+6. Required validation tests
+
+Test	Expected result
+ASCII round-trip	Exact equality
+Nigerian English text	Exact equality
+Yoruba text	Exact equality
+Hausa text	Exact equality
+Igbo text	Exact equality
+Emoji	Exact equality
+Programming code	Exact equality
+Empty input	Empty token sequence
+Save and reload	Identical token IDs
+Repeated training	Identical vocabulary and merges
+Invalid token ID	Explicit error
+Invalid UTF-8	Explicit decoding error
+
+7. Canonical tokenizer interface
+
+class NeoMindTokenizer:
+    def train(self, corpus, vocab_size=16384):
+        ...
+    def encode(self, text):
+        ...
+    def decode(self, token_ids):
+        ...
+    def save(self, directory):
+        ...
+    @classmethod
+    def load(cls, directory):
+        ...
+    def validate(self):
+        ...
+
+These are interface requirements, not implemented methods.
+
+8. Execution status
+
+BPE algorithm
+
+Specified
+
+Token ID allocation
+
+Specified
+
+Deterministic merge rules
+
+Specified
+
+Serialization contract
+
+Specified
+
+Implementation
+
+Pending
+
+Executed validation tests
+
+Not run
+
+Next milestone: Implement and test the tokenizer as an isolated, self-contained NeoMind component, then integrate its vocabulary contract with the model.
+
+No repository files were modified. Your ^D instruction continues to authorize read-only work only under the previously established repository boundary.

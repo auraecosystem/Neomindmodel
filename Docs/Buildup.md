@@ -92,3 +92,36 @@ Do not use `pip install -e .`; root package metadata is absent. Do not run hardw
 ## Highest-priority next engineering task
 
 Create a small, hardware-free test suite for the existing model components, beginning with tensor shape and training-objective tests. Then isolate the experimental attention code and validate RoPE, causal masking, grouped-query attention, and cached decoding independently before advertising a causal language model.
+
+
+## Attention hardening — execution branch
+
+Branch: `execution/attention-hardening`
+
+The existing attention implementation had concrete correctness gaps: RoPE generated a frequency dimension twice the required size; the sliding window admitted future tokens; full attention was not causal by default; grouped-query attention did not expand KV heads; and cached decoding restarted rotary positions at zero.
+
+Changes committed on this branch:
+
+- Corrected RoPE frequency dimensions and added cached position offsets.
+- Added scalar and per-dimension frequency scaling validation.
+- Made local and full attention causal; local windows now cover the current token and preceding context only.
+- Added grouped-query KV-head expansion with divisibility checks.
+- Applied the same causal/window mask logic to cached decoding.
+- Added input/configuration validation and a focused CPU unit-test module at `tests/test_attention.py`.
+
+Verification status:
+
+| Check | Status |
+|---|---|
+| Source changes committed to isolated branch | Committed |
+| Focused attention tests authored | Committed |
+| Tests executed against the committed remote branch | Not run |
+| Full model training or integration validation | Not run |
+
+Run the focused suite from the repository root with:
+
+```bash
+python -m unittest discover -s tests -p 'test_attention.py' -v
+```
+
+These changes harden this attention component; they do not establish that the complete NeoMind model is a trained autoregressive language model. The existing model entry point and training objective remain separate work.

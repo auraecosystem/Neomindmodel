@@ -2047,4 +2047,167 @@ Pending
 
 Next milestone: NeoMind Inference Engine v0.5 — autoregressive generation, sampling strategies, KV caching, context management and stopping criteria.
 
-Execution boundary: This specification was completed without changing repository files, installing dependencies, downloading external models, or publishing anything. ^D remains read-only under your standing repository restrictions.
+> Execution boundary: This specification was completed without changing repository files, installing dependencies, downloading external models, or publishing anything. ^D remains read-only under your standing repository restrictions.
+
+NeoMind v0.7 — Unified Implementation and Integration
+
+Integration design completedImplementation pendingRead-only
+
+The six foundational specifications are now ready to be brought together into one coherent NeoMind implementation.
+
+1. Canonical repository architecture
+
+Proposed module structure:
+
+Neomindmodel/
+├── neomind/
+│   ├── __init__.py
+│   ├── config.py
+│   │
+│   ├── tokenizer/
+│   │   ├── __init__.py
+│   │   ├── bpe.py
+│   │   ├── encoder.py
+│   │   ├── decoder.py
+│   │   └── serialization.py
+│   │
+│   ├── model/
+│   │   ├── __init__.py
+│   │   ├── embeddings.py
+│   │   ├── attention.py
+│   │   ├── normalization.py
+│   │   ├── mlp.py
+│   │   ├── transformer.py
+│   │   └── neomind.py
+│   │
+│   ├── training/
+│   │   ├── dataset.py
+│   │   ├── dataloader.py
+│   │   ├── trainer.py
+│   │   ├── optimizer.py
+│   │   └── checkpoint.py
+│   │
+│   ├── inference/
+│   │   ├── engine.py
+│   │   ├── sampling.py
+│   │   ├── cache.py
+│   │   └── context.py
+│   │
+│   └── evaluation/
+│       ├── metrics.py
+│       ├── perplexity.py
+│       └── benchmark.py
+│
+├── configs/
+│   └── neomind.yaml
+├── tests/
+├── experiments/
+└── README.md
+
+This is a proposed target structure, not an existing repository tree.
+
+2. Component dependency graph
+
+Configuration
+
+Tokenizer
+
+Model
+
+Training / Inference
+
+Checkpoint Manager
+
+Evaluation and Validation
+
+The tokenizer and model must have independent lifecycles but share a strict compatibility contract.
+
+3. Integration contracts
+
+Interface	Responsibility
+NeoMindConfig	Validate architecture parameters
+NeoMindTokenizer	Encode and decode
+NeoMindModel	Forward computation
+NeoMindTrainer	Optimize model parameters
+NeoMindCheckpoint	Save and restore state
+NeoMindInference	Generate text
+NeoMindEvaluator	Measure model quality
+
+Integration invariants
+
+* Vocabulary size must equal the model embedding size.
+* Tokenizer fingerprints must match checkpoint metadata.
+* Model configuration must match checkpoint tensor dimensions.
+* Training and inference must use the same architecture.
+* KV cache must be isolated between generation sessions.
+* Importing core modules must not start background processes or access hardware.
+* No component may silently synchronize external repositories.
+
+4. Error-handling contract
+
+Define explicit errors for:
+
+* Invalid model configuration.
+* Invalid token IDs.
+* Tokenizer/checkpoint mismatch.
+* Missing checkpoint.
+* Incompatible tensor dimensions.
+* Context overflow.
+* Invalid generation parameters.
+* Corrupted serialized artifacts.
+* Non-finite training loss.
+
+Errors should be descriptive and must not silently trigger external downloads or substitute models.
+
+5. Integration sequence
+
+* Implement configuration and validation.
+* Implement tokenizer and serialization.
+* Implement Transformer components.
+* Integrate the training engine.
+* Integrate checkpoint management.
+* Integrate inference and KV caching.
+* Run unit, integration and regression tests.
+* Produce reproducible benchmark results.
+
+6. Final acceptance gate
+
+NeoMind v0.1 is considered integrated only when this complete workflow succeeds:
+
+Local corpus
+    ↓
+Tokenizer training
+    ↓
+Vocabulary serialization
+    ↓
+Model construction
+    ↓
+Training
+    ↓
+Checkpoint creation
+    ↓
+Checkpoint restoration
+    ↓
+Inference
+    ↓
+Generated text
+    ↓
+Evaluation
+
+7. Current status
+
+Milestone	Status
+Architecture v0.1	
+Tokenizer v0.2	
+Transformer v0.3	
+Training v0.4	
+Inference v0.5	
+Evaluation v0.6	
+Integration v0.7	
+Implementation and tests	
+
+Next milestone: NeoMind v0.8 — Security, reliability and artifact integrity.
+
+This will cover checkpoint integrity, safe serialization, input validation, resource limits and isolation of experimental robotics components.
+
+Execution boundary: No repository files were changed. No third-party dependencies, services, integrations, repositories or websites were introduced. All work remains read-only.

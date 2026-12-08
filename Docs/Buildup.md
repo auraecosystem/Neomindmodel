@@ -847,4 +847,77 @@ Deterministic training	Identical merge rules
 
 I have not written or changed files in auraecosystem/Neomindmodel. Your restriction against repository and external updates remains active.
 
-Next deliverable: the complete standalone NeoMindTokenizer Python source and its local test suite, presented here for review before any repository modification.
+> Next deliverable: the complete standalone NeoMindTokenizer Python source and its local test suite, presented here for review before any repository modification.
+
+NeoMindmodel — Repository reinspection
+
+Read-only inspectionNo repository changes by me
+
+I reconnected to the current main branch and checked the repository metadata, root directory and recent commit history.
+
+1. Verified repository state
+
+Property	Current observation
+Repository	auraecosystem/Neomindmodel
+Default branch	main
+Visibility	Public
+Primary reported language	C++
+Latest commit	44e6d3f
+Latest commit message	Update Buildup.md
+Latest push	December 8, 2026
+
+The latest commit updates Docs/Buildup.md, adding 163 lines. The preceding commits also create and update that document.
+
+This means the architecture material is now present in the repository through your own commits. I did not create those commits or modify the repository.
+
+2. Important architecture correction
+
+The previous NeoMind specification estimated approximately 25 million parameters. That estimate is too low.
+
+For the proposed 8-layer, 512-dimensional architecture with SwiGLU and tied embeddings:
+
+Component	Approximate parameters
+Token embeddings	8.39M
+Attention projections	8.39M
+SwiGLU feed-forward blocks	25.17M
+Normalization and other parameters	Small additional amount
+Total	Approximately 42M
+
+The configuration should therefore be treated as an approximately 42-million-parameter model, not 25 million.
+
+This is an architectural estimate, not a measured model size.
+
+3. Newly identified repository concern
+
+The root directory contains a .env file.
+
+Because this is a public repository, its presence warrants a security review. I have deliberately not retrieved its contents. Check locally whether it contains credentials, private keys, tokens or other secrets.
+
+Also, the latest Docs/Buildup.md commit contains the new architecture specification, but its execution-status table does not yet establish that source code or tests exist.
+
+4. Next engineering priorities
+
+* Correct the parameter estimate in the architecture specification.
+* Finalize the byte-fallback BPE algorithm, including pre-tokenization and merge rules.
+* Implement the standalone tokenizer outside the repository for review.
+* Validate tokenizer determinism and Unicode round-tripping.
+* Define the Transformer interface against the tokenizer contract.
+* Establish reproducible training and checkpoint tests.
+
+Current execution status
+
+Architecture direction
+
+Repository documentation
+
+Parameter estimate
+
+Native tokenizer
+
+Causal Transformer
+
+Training and benchmarks
+
+Boundary: Inspection only. No files, branches, commits, settings, projects or websites were modified by me. No third-party dependencies or services were introduced.
+
+The next step is to develop and test NeoMind’s tokenizer as a standalone implementation, without writing anything to GitHub.

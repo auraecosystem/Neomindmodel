@@ -2362,3 +2362,403 @@ This will define:
 The goal is a model that can be developed, trained, inspected and tested entirely within its own repository.
 
 Execution report: Specification completed. No files modified, no dependencies installed, no external services contacted, and no publishing performed. The repository remains under the established read-only restriction.
+NeoMind v0.9 — Developer Tooling and Reproducible Experiments
+
+Tooling specification completedImplementation pendingRead-only execution
+
+The objective is to make NeoMind independently configurable, trainable, inspectable and testable without external services.
+
+1. Developer tooling architecture
+
+NeoMind CLI
+
+One local command interface
+
+Dataset tools
+
+Inspect and validate corpora
+
+Tokenizer tools
+
+Train and inspect vocabulary
+
+Training tools
+
+Run and resume experiments
+
+Model tools
+
+Inspect and generate
+
+Local Experiment Registry
+
+Configurations, metrics, checkpoints and reproducibility records
+
+2. Proposed CLI interface
+
+The canonical command name will be neomind.
+
+# Inspect environment
+neomind doctor
+# Validate configuration
+neomind config validate configs/neomind.yaml
+# Inspect local dataset
+neomind dataset inspect dataset/train.txt
+# Validate dataset
+neomind dataset validate dataset/
+# Train tokenizer
+neomind tokenizer train dataset/train.txt
+# Inspect vocabulary
+neomind tokenizer inspect artifacts/tokenizer/
+# Train model
+neomind train --config configs/neomind.yaml
+# Resume training
+neomind train --resume checkpoints/latest/
+# Inspect checkpoint
+neomind checkpoint inspect checkpoints/latest/
+# Generate text
+neomind generate --checkpoint checkpoints/latest/
+# Evaluate model
+neomind evaluate --checkpoint checkpoints/latest/
+# Run tests
+neomind test
+
+These commands define intended behavior; they are not yet executable.
+
+3. Experiment registry
+
+Each experiment should receive a unique local identifier.
+
+Proposed structure:
+
+experiments/
+    registry.json
+    run-000001/
+        config.yaml
+        manifest.json
+        metrics.json
+        training.log
+        checkpoint/
+
+Each record should preserve:
+
+* Experiment identifier.
+* Model configuration.
+* Tokenizer fingerprint.
+* Dataset fingerprint.
+* Random seed.
+* Training step.
+* Optimizer configuration.
+* Validation metrics.
+* Checkpoint reference.
+* Execution environment.
+
+No experiment should overwrite another experiment’s results by default.
+
+4. Reproducibility contract
+
+A reproducible run must preserve:
+
+R=(C,T,D,S,E,W)
+
+Where:
+
+* : model configuration.
+* : tokenizer version and fingerprint.
+* : dataset fingerprint.
+* : random seed and RNG states.
+* : execution environment.
+* : model weights and training state.
+
+Two runs with identical inputs should aim for equivalent results. Bit-for-bit reproducibility may depend on hardware, numerical precision and deterministic kernel support.
+
+5. Diagnostic tooling
+
+neomind doctor should inspect:
+
+Diagnostic	Expected result
+Python runtime	Compatible version
+Tensor framework	Available and compatible
+CPU	Detectable
+GPU	Optional capability
+Memory	Available capacity
+Dataset paths	Valid local paths
+Tokenizer	Integrity verified
+Configuration	Schema valid
+Checkpoints	Integrity verified
+Network access	Not required
+
+The diagnostic must not install packages, download models or connect to external services.
+
+6. Logging and experiment metrics
+
+Use structured local records.
+
+{
+  "experiment_id": "run-000001",
+  "model": "NeoMind",
+  "version": "0.1.0",
+  "step": 1000,
+  "training_loss": null,
+  "validation_loss": null,
+  "perplexity": null,
+  "tokens_per_second": null,
+  "status": "not_run"
+}
+
+Null measurements must remain null until actual experiments produce results.
+
+7. Tooling acceptance tests
+
+* CLI command parsing.
+* Configuration validation.
+* Dataset inspection.
+* Tokenizer inspection.
+* Experiment ID uniqueness.
+* Experiment metadata persistence.
+* Checkpoint inspection.
+* Training resume.
+* Structured logging.
+* Offline operation.
+* No import-time external operations.
+* No unintended file overwrites.
+
+8. NeoMind milestone status
+
+v0.1 Architecture
+
+Specified
+
+v0.2 Tokenizer
+
+Specified
+
+v0.3 Transformer
+
+Specified
+
+v0.4 Training
+
+Specified
+
+v0.5 Inference
+
+Specified
+
+v0.6 Evaluation
+
+Specified
+
+v0.7 Integration
+
+Specified
+
+v0.8 Security
+
+Specified
+
+v0.9 Developer tooling
+
+Specified
+
+Native implementation
+
+Pending
+
+Executed test suite
+
+Not run
+
+Trained NeoMind checkpoint
+
+Not available
+
+9. Next milestone: NeoMind v1.0
+
+Implementation readiness and final engineering blueprint.
+
+This milestone will consolidate the nine specifications into one implementation checklist, resolve architectural inconsistencies, establish exact module interfaces and define the order of implementation.
+
+The important distinction: NeoMind now has a proposed architecture and engineering specification, but it is not yet an implemented or trained language model.
+
+> Repository boundary maintained: No repository files changed, no commits, no external dependencies or downloads, no third-party integrations and no publishing.
+>
+NeoMind v1.0 — Final Engineering Blueprint
+
+Blueprint consolidatedImplementation not startedRead-only
+
+The nine previous specifications are consolidated into a single implementation plan. I also identified several technical details that must be corrected before coding begins.
+
+1. Architecture corrections
+
+Three important corrections are necessary.
+
+A. Parameter count
+
+The earlier estimate of approximately 8 million parameters was too low.
+
+For the proposed configuration:
+
+* Vocabulary embedding:
+* Attention weights per layer:
+* SwiGLU weights per layer:
+* Six Transformer layers, plus normalization parameters.
+
+With tied input/output embeddings and no linear biases, the model has approximately 10.5 million parameters.
+
+B. BPE encoding
+
+Training and inference must use the same merge-rank semantics.
+
+* Training selects frequent adjacent pairs and records merge ranks.
+* Encoding repeatedly applies the lowest-ranked available merge.
+* Decoding expands merged tokens back into their original bytes.
+* Tokenizer serialization preserves the exact merge ordering.
+
+C. Training sequence alignment
+
+A sequence of 1,025 tokens is required to construct 1,024 input tokens and their corresponding next-token targets.
+
+The implementation must explicitly handle this shift and exclude padding from loss calculations.
+
+2. Canonical project structure
+
+Neomindmodel/
+├── neomind/
+│   ├── config.py
+│   ├── tokenizer/
+│   │   ├── bpe.py
+│   │   ├── encoder.py
+│   │   ├── decoder.py
+│   │   └── serialization.py
+│   ├── model/
+│   │   ├── embeddings.py
+│   │   ├── attention.py
+│   │   ├── normalization.py
+│   │   ├── mlp.py
+│   │   ├── transformer.py
+│   │   └── neomind.py
+│   ├── training/
+│   │   ├── dataset.py
+│   │   ├── dataloader.py
+│   │   ├── trainer.py
+│   │   ├── optimizer.py
+│   │   └── checkpoint.py
+│   ├── inference/
+│   │   ├── engine.py
+│   │   ├── sampling.py
+│   │   ├── cache.py
+│   │   └── context.py
+│   ├── evaluation/
+│   │   ├── metrics.py
+│   │   ├── perplexity.py
+│   │   └── benchmark.py
+│   └── cli/
+│       └── main.py
+├── configs/
+├── dataset/
+├── artifacts/
+├── experiments/
+├── tests/
+└── README.md
+
+This is the target structure, not a verified existing structure.
+
+3. Final model configuration
+
+Parameter	NeoMind v0.1
+Architecture	Decoder-only Transformer
+Vocabulary	16,384
+Hidden size	256
+Layers	6
+Attention heads	8
+Head dimension	32
+Intermediate dimension	1,024
+Context length	1,024
+Position encoding	RoPE
+Normalization	RMSNorm
+MLP	SwiGLU
+Embeddings	Tied
+Estimated parameters	10.5M
+
+This is the initial research configuration. Scaling should follow successful validation rather than precede it.
+
+4. Implementation sequence
+
+* Configuration and validation
+    Establish configuration schemas, dimensions, defaults and compatibility checks.
+* Native tokenizer
+    Implement byte-level BPE, deterministic training, serialization and round-trip tests.
+* Transformer core
+    Implement embeddings, RoPE, causal attention, RMSNorm, SwiGLU and the language-model head.
+* Training engine
+    Implement local datasets, batching, next-token loss, AdamW, gradient accumulation and checkpoint recovery.
+* Inference engine
+    Implement autoregressive generation, sampling, context management and KV caching.
+* Evaluation framework
+    Implement correctness tests, perplexity, reproducibility and performance measurements.
+* CLI and integration
+    Connect the modules through one local command interface and run the full test suite.
+* Release validation
+    Produce a reproducible checkpoint and measured evaluation report.
+
+5. Critical engineering requirements
+
+Before implementation is considered complete:
+
+* The core must operate offline.
+* No automatic repository cloning or pulling.
+* No hardware initialization during module imports.
+* No dependency on external model providers.
+* No silent fallback to external models.
+* No unsafe checkpoint deserialization.
+* No tokenizer/checkpoint incompatibility.
+* No fabricated training or benchmark metrics.
+* Robotics and embodied intelligence remain separate subsystems.
+
+6. Final acceptance gates
+
+Gate	Evidence required
+Tokenizer	Deterministic round-trip tests
+Model	Correct tensor shapes and causal masking
+Training	Actual convergence measurements
+Checkpoint	Verified save/load recovery
+Inference	Working autoregressive generation
+KV cache	Cached/uncached equivalence
+Evaluation	Held-out perplexity and generation report
+Security	Integrity and isolation tests
+Integration	Complete offline workflow
+
+7. Current execution report
+
+NeoMind v1.0 readiness
+
+Architecture and specifications
+
+Consolidated
+
+Technical corrections
+
+Identified
+
+Implementation plan
+
+Defined
+
+Source-code implementation
+
+Pending
+
+Executed tests
+
+Not run
+
+Trained checkpoint
+
+Not available
+
+8. Next action
+
+The next engineering stage is NeoMind v1.1 — Native implementation, beginning with configuration validation and the standalone tokenizer.
+
+Your standing restrictions remain active: no repository modifications, commits, third-party integrations, external downloads, publishing or website updates. This execution completed the blueprint only.

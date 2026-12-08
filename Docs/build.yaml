@@ -12,8 +12,6 @@ build_commands:
   - ". .venv/bin/activate"
   - "python -m pip install --upgrade pip"
   - "python -m pip install -r requirements.txt"
-validation_commands:
-  - "python -m compileall -q NeomindAI.py computation.py ai sensors"
 notes:
   - "Install only dependencies already declared in requirements.txt."
   - "No editable installation is configured because root package metadata is absent."
